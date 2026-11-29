@@ -1,0 +1,27 @@
+# cargo-deny — advisories, licenses, duplicate crates, sources.
+# `just deny` runs it; it is part of `just ci`, which CI's `gate` job runs.
+
+[graph]
+all-features = true
+
+[advisories]
+# Every RustSec advisory is an error; `ignore` records a reviewed exception.
+unmaintained = "all"
+yanked       = "deny"
+ignore       = []
+
+[licenses]
+# Exactly what the graph (dev-dependencies included) needs; a new license is
+# added deliberately, never by wildcard.
+allow = ["MIT", "Apache-2.0", "Unicode-3.0", "MIT-0"]  # unicode-ident (proc-macro2, behind jiff-static); MIT-0: fluent-uri (ieee2030-5)
+confidence-threshold = 0.93
+
+[bans]
+# Duplicates are a build-time cost, not a defect: report, don't fail.
+multiple-versions = "warn"
+wildcards         = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git      = "deny"
+allow-registry   = ["https://github.com/rust-lang/crates.io-index"]

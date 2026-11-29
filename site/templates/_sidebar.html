@@ -1,0 +1,31 @@
+{%- set docs = get_section(path="docs/_index.md") -%}
+{%- if page is defined -%}{%- set here = page.permalink -%}
+{%- elif section is defined -%}{%- set here = section.permalink -%}
+{%- else -%}{%- set here = "" -%}{%- endif -%}
+
+{#- Pages carry `extra.group`; they are sorted by weight, so a group starts wherever its first
+    page does. One list per group keeps the markup a plain, navigable outline. -#}
+<nav class="sidebar" aria-label="Documentation">
+  <p class="sidebar-title"><a href="{{ docs.permalink | safe }}">Documentation</a></p>
+  {%- set_global open = "" -%}
+  {%- for p in docs.pages %}
+    {%- set group = p.extra.group | default(value="More") -%}
+    {%- if group != open %}
+      {%- if open != "" %}</ul>{% endif %}
+  <p class="sidebar-group">{{ group }}</p>
+  <ul>
+      {%- set_global open = group -%}
+    {%- endif %}
+    <li{% if p.permalink == here %} class="current" aria-current="page"{% endif %}>
+      <a href="{{ p.permalink | safe }}">{{ p.title }}</a>
+    </li>
+  {%- endfor %}
+  {%- if open != "" %}</ul>{% endif %}
+
+  <p class="sidebar-group">Elsewhere</p>
+  <ul>
+    <li><a href="{{ config.extra.api_docs }}" rel="noopener">API reference (docs.rs)</a></li>
+    <li><a href="{{ config.extra.repository }}" rel="noopener">Source on GitHub</a></li>
+    <li><a href="{{ config.extra.repository }}/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+  </ul>
+</nav>

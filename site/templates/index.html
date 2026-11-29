@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "flexibility",
+  "alternateName": "flexibility — grid flexibility as exact arithmetic in Rust",
+  "url": {{ config.base_url | json_encode | safe }},
+  "description": {{ config.description | json_encode | safe }},
+  "inLanguage": {{ config.default_language | json_encode | safe }}
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "flexibility",
+  "description": {{ config.description | json_encode | safe }},
+  "url": {{ config.base_url | json_encode | safe }},
+  "codeRepository": {{ config.extra.repository | json_encode | safe }},
+  "programmingLanguage": "Rust",
+  "runtimePlatform": "Rust 1.88+",
+  "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
+  "isAccessibleForFree": true,
+  "keywords": {{ config.extra.keywords | json_encode | safe }}
+}
+</script>
+{#- The questions below, in the form a search engine shows as rich results: one source for both. -#}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {%- for f in section.extra.faq %}
+    { "@type": "Question", "name": {{ f.q | json_encode | safe }},
+      "acceptedAnswer": { "@type": "Answer", "text": {{ f.a | json_encode | safe }} } }{% if not loop.last %},{% endif %}
+    {%- endfor %}
+  ]
+}
+</script>
+{% endblock structured_data %}
+
+{% block content %}
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Open-source Rust library · MIT OR Apache-2.0</p>
+    <h1>Grid flexibility as exact, replayable arithmetic.</h1>
+    <p class="lede">
+      The limits a grid operator sets, the plan an aggregator makes, the baseline both agree on,
+      and the settlement of what was delivered — in whole watts, one sign convention, and a
+      receipt both sides hash to the same digest.
+    </p>
+    <p class="cta">
+      <a class="button primary" href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Get started</a>
+      <a class="button" href="{{ get_url(path='@/docs/_index.md') | safe }}">Read the docs</a>
+      <a class="button ghost" href="{{ config.extra.repository }}" rel="noopener">GitHub</a>
+    </p>
+    <div class="install">
+      <code>cargo add flexibility</code>
+    </div>
+    <ul class="facts" aria-label="At a glance">
+      <li><strong>Integer watts</strong> no floating-point arithmetic</li>
+      <li><strong>Pure</strong> no clock, I/O or randomness</li>
+      <li><strong>UFTP-exact</strong> reproduces § 2.6 to the watt</li>
+      <li><strong>8 protocols</strong> behind features</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap band">
+  <h2>Four questions, one set of numbers</h2>
+  <div class="cards">
+    <article class="card">
+      <h3>Does this plan fit?</h3>
+      <p>Caps from the grid operator, the connection limit and a § 14a minimum combine into one envelope. A schedule is checked per quarter hour, and every violation names who set the bound.</p>
+      <a href="{{ get_url(path='@/docs/limits-and-envelopes.md') | safe }}">Limits and envelopes →</a>
+    </article>
+    <article class="card">
+      <h3>What would the site have done?</h3>
+      <p>Baseline methods with stable ids — <code>dprognosis@1</code>, <code>schedule@1</code>, <code>mbma@1</code>, <code>xofy@1</code> — each with required parameters and a published card.</p>
+      <a href="{{ get_url(path='@/docs/baselines.md') | safe }}">Baselines →</a>
+    </article>
+    <article class="card">
+      <h3>How much was delivered?</h3>
+      <p>Delivered flexibility and power deficiency per quarter hour, exactly as UFTP 3.1 § 2.6 computes them; the specification's own table is a test.</p>
+      <a href="{{ get_url(path='@/docs/settlement.md') | safe }}">Settlement →</a>
+    </article>
+    <article class="card">
+      <h3>Do we agree?</h3>
+      <p>Every settlement has a canonical JSON text and a <code>sha256:</code> digest. The other side recomputes it — in Rust, a shell script or any RFC 8785 library — and compares one hash.</p>
+      <a href="{{ get_url(path='@/docs/verifying-a-settlement.md') | safe }}">Verifying a settlement →</a>
+    </article>
+  </div>
+</section>
+
+<section class="wrap band split">
+  <div class="prose">
+    <h2>Read like the domain, run like a test</h2>
+    <p>
+      A grid of quarter hours in its own time zone, a cap in kilowatts, a plan, and a check whose
+      every message names the quarter hour, the values and who set the bound. This is the
+      README's example; it runs in the crate's test suite.
+    </p>
+    <p><a class="more" href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Walk through it →</a></p>
+  </div>
+  <div class="example">
+    {{ section.content | safe }}
+  </div>
+</section>
+
+<section class="wrap band">
+  <h2>Who it is for</h2>
+  <div class="roles">
+    {%- for r in section.extra.roles %}
+    <article class="role">
+      <h3>{{ r.who }}</h3>
+      <p>{{ r.does }}</p>
+      <a href="{{ get_url(path=r.link) | safe }}">Start here →</a>
+    </article>
+    {%- endfor %}
+  </div>
+</section>
+
+<section class="wrap band">
+  <h2>Speaks the grid's protocols</h2>
+  <p class="section-lede">Each converter is a Cargo feature, off by default. It changes the sign at the boundary and nowhere else, and refuses what it cannot carry exactly.</p>
+  <ul class="protocols">
+    {%- for p in section.extra.protocols %}
+    <li><a href="{{ get_url(path=p.link) | safe }}"><strong>{{ p.name }}</strong><span>{{ p.what }}</span></a></li>
+    {%- endfor %}
+  </ul>
+  <p><a class="more" href="{{ get_url(path='@/docs/protocols.md') | safe }}">How the converters work →</a></p>
+</section>
+
+<section class="wrap band">
+  <h2>Why you can trust the numbers</h2>
+  <ul class="guarantees">
+    <li><strong>Exact.</strong> Whole watts and watt-seconds. A remainder is refused unless you name a rounding; a float on the wire is read once, as the decimal written.</li>
+    <li><strong>Replayable.</strong> No clock, file, network or randomness: the same inputs give the same bytes on every machine, years later.</li>
+    <li><strong>One sign.</strong> Consumption positive, feed-in negative, as UFTP 3.1 § 4.2.1 — everywhere, in every converter.</li>
+    <li><strong>Stable meaning.</strong> A method id never changes what it computes; a change is a new id. Snapshot tests hold every one.</li>
+    <li><strong>Refusal over invention.</strong> A missing quarter hour, an unknown unit or an ambiguous control is an error that names the values and offers a hint.</li>
+    <li><strong>Provenance.</strong> Every bound remembers who set it; <code>explain</code> says why a quarter hour allows what it allows.</li>
+  </ul>
+</section>
+
+<section class="wrap band faq">
+  <h2>Questions</h2>
+  {%- for f in section.extra.faq %}
+  <details>
+    <summary>{{ f.q }}</summary>
+    <p>{{ f.a }}</p>
+  </details>
+  {%- endfor %}
+  <p><a class="more" href="{{ get_url(path='@/docs/glossary.md') | safe }}">The terms, in one page →</a></p>
+</section>
+
+<section class="wrap band closing">
+  <div class="cta-panel">
+    <h2>Settle your first order in five minutes</h2>
+    <p><code>cargo add flexibility</code>, follow the getting-started guide, and compare your digest with the one in the docs.</p>
+    <p class="cta">
+      <a class="button primary" href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Get started</a>
+      <a class="button" href="{{ config.extra.api_docs }}" rel="noopener">API reference</a>
+    </p>
+  </div>
+</section>
+{% endblock content %}

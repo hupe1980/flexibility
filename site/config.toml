@@ -1,0 +1,59 @@
+# Zola configuration for the flexibility documentation site.
+#
+# `zola --root site build` writes to site/public/, which is gitignored: nothing generated is
+# committed.
+
+base_url = "https://hupe1980.github.io/flexibility"
+title = "flexibility"
+# Under ~155 characters: a search result truncates the rest.
+description = "Grid flexibility as exact arithmetic in Rust: limits and envelopes, versioned baselines, UFTP-exact settlement, and UFTP, EEBUS, S2, OpenADR converters."
+default_language = "en"
+
+compile_sass = true
+minify_html = true
+generate_sitemap = true
+generate_robots_txt = true
+
+# Zola's built-in index, queried by a few lines of JavaScript: no search service, no
+# third-party request, and the browser's find still works without JavaScript.
+build_search_index = true
+
+[search]
+index_format = "elasticlunr_json"
+
+[markdown]
+smart_punctuation = false
+external_links_target_blank = true
+external_links_no_referrer = true
+insert_anchor_links = "right"
+
+[markdown.highlighting]
+theme = "ayu-dark"
+
+[extra]
+repository = "https://github.com/hupe1980/flexibility"
+crate = "https://crates.io/crates/flexibility"
+api_docs = "https://docs.rs/flexibility"
+uftp_crate = "https://hupe1980.github.io/uftp/"
+spec = "https://github.com/shapeshifter/shapeshifter-specification"
+keywords = "grid flexibility, demand response, baseline, flexibility settlement, UFTP, Shapeshifter, EEBUS, S2, OpenADR, CSIP-AUS, IEEE 2030.5, IEC 60870-5-104, CLS, § 14a EnWG, DSO, aggregator, congestion management, Rust"
+og_image = "og.png"
+og_image_width = "1200"
+og_image_height = "630"
+og_image_alt = "flexibility: grid flexibility as exact, replayable arithmetic in Rust"
+theme_color_light = "#ffffff"
+theme_color_dark = "#0d1117"
+
+[[extra.nav]]
+name = "Documentation"
+url = "/docs/"
+
+[[extra.nav]]
+name = "API reference"
+url = "https://docs.rs/flexibility"
+external = true
+
+[[extra.nav]]
+name = "GitHub"
+url = "https://github.com/hupe1980/flexibility"
+external = true

@@ -1,0 +1,5 @@
+[toolchain]
+# Stable, so `just ci` and CI's `gate` job see the same rustc and lints. The
+# MSRV lives in Cargo.toml's `rust-version` (`just msrv`, CI `msrv` job).
+channel    = "stable"
+components = ["rustfmt", "clippy"]
