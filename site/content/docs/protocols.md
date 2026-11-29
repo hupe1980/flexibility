@@ -24,7 +24,7 @@ flexibility = { version = "0.1", features = ["s2", "openadr"] }
 | `eebus` | EEBUS LPC / LPP | a control box or energy manager to a device | consumption and feed-in caps, both ways | [EEBUS and metering](@/docs/eebus-and-metering.md) |
 | `metering` | German metering rules | the meter operator's data | the § 14a minimum as a guarantee; Lastgang energy as power | [EEBUS and metering](@/docs/eebus-and-metering.md) |
 | `s2` | S2 (EN 50491-12-2) | an energy manager and a device | PEBC envelopes both ways; PPBC sequences as schedules | [S2 and OpenADR](@/docs/s2-and-openadr.md) |
-| `openadr` | OpenADR 3 | a VTN (utility) to a VEN (site) | capacity caps over their own intervals; usage as power | [S2 and OpenADR](@/docs/s2-and-openadr.md) |
+| `openadr` | OpenADR 3 | a VTN (utility) to a VEN (site) | capacity caps over their own intervals, both ways; usage as power | [S2 and OpenADR](@/docs/s2-and-openadr.md) |
 | `csip` | CSIP-AUS (IEEE 2030.5) | a utility server to a connection point | an envelope per quarter hour, by CSIP's own rules | [IEC 104, CLS and CSIP-AUS](@/docs/control-protocols.md) |
 | `iec104` | IEC 60870-5-104 | a control centre to a plant or site | active-power caps, both ways | [IEC 104, CLS and CSIP-AUS](@/docs/control-protocols.md) |
 | `cls` | CLS.EEDI | a grid backend, through a smart meter gateway | control-box caps and failsafes, both ways | [IEC 104, CLS and CSIP-AUS](@/docs/control-protocols.md) |

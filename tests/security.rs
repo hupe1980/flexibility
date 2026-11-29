@@ -1746,7 +1746,7 @@ mod openadr_conversion {
         assert!(openadr::usage(&report.content, "m", None, &two, Rounding::Exact).is_err());
     }
 
-    /// convert-openadr/SR-005: a hostile event cannot expand without bound; openadr 0.9 is pinned.
+    /// convert-openadr/SR-005: a hostile event cannot expand without bound; openadr 0.10 is pinned.
     #[test]
     fn sr_011_005_expansion_is_bounded_and_the_crate_pinned() {
         let event: Event = serde_json::from_str(&format!(
@@ -1773,6 +1773,86 @@ mod openadr_conversion {
             line.contains("version = \"0.10\"") && line.contains("default-features = false"),
             "{line}"
         );
+        // The exact kW of `openadr::event` (spec 017): optional, no defaults, the major openadr uses.
+        let decimal = manifest
+            .lines()
+            .find(|l| l.starts_with("rust_decimal = {"))
+            .unwrap();
+        assert!(
+            decimal.contains("version = \"1.43\"")
+                && decimal.contains("default-features = false")
+                && decimal.contains("optional = true"),
+            "{decimal}"
+        );
+    }
+}
+
+#[cfg(feature = "openadr")]
+mod openadr_event {
+    use super::*;
+    use flexibility::jiff::Timestamp;
+    use flexibility::openadr::{self, wire};
+    use flexibility::{Limit, Power};
+    use wire::model::{EventRequest, ObjectId};
+
+    fn t(s: &str) -> Timestamp {
+        s.parse().unwrap()
+    }
+
+    fn hour() -> Window {
+        Window::new(t("2026-03-14T16:00:00Z"), t("2026-03-14T17:00:00Z")).unwrap()
+    }
+
+    fn event(l: Limit) -> Result<EventRequest, Error> {
+        openadr::event(ObjectId::new("p1").unwrap(), &[l])
+    }
+
+    /// What the VEN reads from the JSON it receives.
+    fn received(e: &EventRequest) -> Vec<Limit> {
+        let json: EventRequest = serde_json::from_str(&serde_json::to_string(e).unwrap()).unwrap();
+        let day = Window::new(t("2026-03-14T00:00:00Z"), t("2026-03-15T00:00:00Z")).unwrap();
+        openadr::limits(&json, None, day, t("2026-03-14T00:00:00Z"), &dso()).unwrap()
+    }
+
+    /// openadr-event/SR-001: consumption caps import, feed-in caps export, each its magnitude.
+    #[test]
+    fn sr_017_001_directions_are_kept() {
+        let feed_in = Limit::feed_in_cap(hour(), kw!(4), dso()).unwrap();
+        let e = event(feed_in.clone()).unwrap();
+        let payload = &e.intervals.as_ref().unwrap()[0].payloads[0];
+        assert_eq!(payload.value_type.as_str(), "EXPORT_CAPACITY_LIMIT");
+        assert_eq!(received(&e), [feed_in]);
+        let import = Limit::consumption_cap(hour(), kw!(4), dso());
+        assert_eq!(received(&event(import.clone()).unwrap()), [import]);
+    }
+
+    /// openadr-event/SR-002: a cap reaches the VEN's JSON exactly, or is refused.
+    #[test]
+    fn sr_017_002_the_json_carries_the_watt() {
+        let cap = Limit::consumption_cap(hour(), Power::from_watts(250_001), dso());
+        assert_eq!(received(&event(cap.clone()).unwrap()), [cap]);
+        let beyond =
+            Limit::consumption_cap(hour(), Power::from_watts(1_000_000_000_000_001), dso());
+        assert!(matches!(event(beyond), Err(Error::Unrepresentable { .. })));
+    }
+
+    /// openadr-event/SR-003: a band, a floor, an unbounded limit or a negative cap is refused.
+    #[test]
+    fn sr_017_003_nothing_is_sent_in_part() {
+        for l in [
+            Limit::band(hour(), kw!(0), kw!(10), dso()).unwrap(),
+            Limit::consumption_floor(hour(), kw!(1), dso()),
+            Limit::consumption_cap(hour(), kw!(-1), dso()),
+            Limit::new(hour(), Bounds::default(), dso()),
+        ] {
+            assert!(matches!(
+                event(l),
+                Err(Error::Unrepresentable {
+                    field: "bounds",
+                    ..
+                })
+            ),);
+        }
     }
 }
 

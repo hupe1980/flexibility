@@ -1,6 +1,6 @@
 +++
 title = "S2 and OpenADR"
-description = "S2 power envelopes and sequences, and OpenADR 3 capacity limits and usage reports, as exact limits and schedules in Rust."
+description = "S2 power envelopes and sequences, OpenADR 3 capacity limits both ways, and usage reports, as exact limits and schedules in Rust."
 weight = 97
 
 [extra]
@@ -74,7 +74,7 @@ once, through its shortest decimal, and computes in integers from there:
 - **PEBC power constraints** bound which envelope a CEM may choose, not the device's power. The
   instruction is the limit.
 
-## OpenADR capacity limits (`openadr`)
+## Reading OpenADR capacity limits (`openadr`)
 
 `openadr::limits(&event, program, window, received, &provenance)` reads an event's
 `IMPORT_CAPACITY_LIMIT` intervals as consumption caps and its `EXPORT_CAPACITY_LIMIT` intervals as
@@ -105,6 +105,25 @@ reading, so nothing allowed by the envelope breaks the VTN's cap.
 - **Only limits.** Prices, subscriptions, reservations and available capacity are left alone.
 - **Bounded work.** An event that repeats every second forever exceeds the expander's limit of
   10 000 intervals and is refused.
+
+## Publishing caps from a VTN
+
+`openadr::event(program, &caps)` is the inverse: the event a VTN publishes, which `limits` reads
+back as the same caps, through JSON too.
+
+```rust
+let event = openadr::event(ObjectId::new("site-caps")?, &[cap])?;
+let json = serde_json::to_string(&event)?; // "values":[250.001], "duration":"PT1H"
+```
+
+- **Exact kW.** 250 001 W is `250.001`; a whole number of kW is a JSON integer. A fraction of a kW
+  at 10¹⁵ W or more is refused: the `openadr` crate writes it through a 64-bit float.
+- **Caps only.** A consumption cap is an `IMPORT_CAPACITY_LIMIT`, a feed-in cap an
+  `EXPORT_CAPACITY_LIMIT` of its magnitude, each with a `KW` descriptor. A band, a floor or a
+  negative cap is refused rather than sent in part.
+- **Time as a VTN writes it.** Caps that follow one another, all of one length, share the
+  event's period (`PT15M`, `PT1H`); others carry their own. Targets, the event name and report
+  descriptors are yours to set on the result.
 
 ## OpenADR usage reports
 

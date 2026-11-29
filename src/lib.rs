@@ -46,7 +46,7 @@
 //! | `uftp` | UFTP 3.1 (Shapeshifter) | requests, offers, orders and settlement items |
 //! | `eebus` | EEBUS LPC and LPP | active and failsafe limits, both ways |
 //! | `s2` | S2 (EN 50491-12-2) | PEBC power envelopes, PPBC power sequences |
-//! | `openadr` | OpenADR 3 | import and export capacity limits, usage reports |
+//! | `openadr` | OpenADR 3 | import and export capacity limits, both ways; usage reports |
 //! | `csip` | CSIP-AUS (IEEE 2030.5) | dynamic operating envelopes at the connection point |
 //! | `iec104` | IEC 60870-5-104 | active-power set points, types 48–50, both ways |
 //! | `cls` | CLS.EEDI | control-box limits and failsafes, both ways |

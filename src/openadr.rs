@@ -1,9 +1,11 @@
 //! OpenADR 3 capacity limits and usage reports, behind the `openadr` feature.
 //!
-//! - [`limits`]: an event's `IMPORT_CAPACITY_LIMIT` and `EXPORT_CAPACITY_LIMIT` intervals as
-//!   [`Limit`]s, a consumption cap and a feed-in cap, each over its interval's own window.
-//!   Apply them to an [`Envelope`](crate::Envelope): an interval that covers part of an ISP
+//! - [`limits`] (at the VEN): an event's `IMPORT_CAPACITY_LIMIT` and `EXPORT_CAPACITY_LIMIT`
+//!   intervals as [`Limit`]s, a consumption cap and a feed-in cap, each over its interval's own
+//!   window. Applied to an [`Envelope`](crate::Envelope), an interval that covers part of an ISP
 //!   constrains the whole ISP, the strict reading.
+//! - [`event`] (at the VTN): the inverse, caps as the event to publish, which [`limits`] reads
+//!   back unchanged.
 //! - [`usage`]: a report resource's `USAGE` readings (energy per interval) as average power
 //!   per ISP.
 //!
@@ -16,28 +18,26 @@
 //! named.
 //!
 //! ```
-//! use flexibility::openadr::{self, wire};
-//! use flexibility::{Envelope, Grid, IspDuration, Provenance, Window, kw};
-//! use wire::model::{EventPayloadDescriptor, EventRequest, Interval, IntervalPeriod, ObjectId, StartTime, Unit, ValuesMap};
+//! use flexibility::openadr::{self, wire::model::{EventRequest, ObjectId}};
+//! use flexibility::{Envelope, Grid, IspDuration, Limit, Provenance, Window, w};
 //! # use flexibility::jiff::{Timestamp, tz::TimeZone};
 //! # let start: Timestamp = "2026-12-01T16:00:00Z".parse()?;
-//! # let grid = Grid::new(start, IspDuration::FIFTEEN_MINUTES, 8, TimeZone::UTC)?;
-//! let cap = |kw: i64| ValuesMap::single("IMPORT_CAPACITY_LIMIT".parse().unwrap(), kw);
-//! let event = EventRequest::new(ObjectId::new("depot-caps")?)
-//!     .with_interval_period(IntervalPeriod::new(StartTime::At("2026-12-01T16:00:00Z".parse()?), "PT1H".parse()?))
-//!     .with_intervals(vec![Interval::new(0, vec![cap(250)]), Interval::new(1, vec![cap(400)])]);
-//! // The unit is the descriptor's, and required: KW.
-//! let mut event = event;
-//! event.payload_descriptors = Some(vec![
-//!     EventPayloadDescriptor::new("IMPORT_CAPACITY_LIMIT".parse()?).with_units(Unit::Kw),
-//! ]);
+//! let grid = Grid::new(start, IspDuration::FIFTEEN_MINUTES, 8, TimeZone::UTC)?;
+//! let fms = Provenance::new("fms.example", "site-7", start);
 //!
-//! let dso = Provenance::new("vtn.example", "depot-caps", start);
-//! let day = Window::new(grid.start(), grid.end())?;
-//! let limits = openadr::limits(&event, None, day, start, &dso)?;
-//! let envelope = limits.iter().try_fold(Envelope::unbounded(grid), |e, l| e.apply(l))?;
-//! assert_eq!(envelope.bounds(1).unwrap().max(), Some(kw!(250)));
-//! assert_eq!(envelope.bounds(5).unwrap().max(), Some(kw!(400)));
+//! // The VTN publishes 250.001 kW for the first hour: exact, no float on the way.
+//! let hour = Window::new(start, "2026-12-01T17:00:00Z".parse()?)?;
+//! let cap = Limit::consumption_cap(hour, w!(250_001), fms.clone());
+//! let json = serde_json::to_string(&openadr::event(ObjectId::new("site-caps")?, &[cap.clone()])?)?;
+//! assert!(json.contains(r#""values":[250.001]"#) && json.contains(r#""duration":"PT1H""#));
+//!
+//! // The VEN reads it back as the same cap and keeps its plan within it.
+//! let received: EventRequest = serde_json::from_str(&json)?;
+//! let horizon = Window::new(grid.start(), grid.end())?;
+//! let caps = openadr::limits(&received, None, horizon, start, &fms)?;
+//! assert_eq!(caps, [cap]);
+//! let envelope = Envelope::unbounded(grid).apply(&caps[0])?;
+//! assert_eq!(envelope.bounds(3).unwrap().max(), Some(w!(250_001)));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
@@ -49,8 +49,12 @@ use crate::{Error, Grid, Limit, Power, Provenance, Rounding, Series, Window};
 /// The `openadr` crate this feature maps to.
 pub use ::openadr as wire;
 
+use rust_decimal::Decimal;
 use wire::core::{ExpandedInterval, IntervalExpander};
-use wire::model::{EventRequest, Program, ReportRequest, Unit, Value};
+use wire::model::{
+    Duration, EventPayloadDescriptor, EventRequest, Interval, IntervalPeriod, ObjectId,
+    PayloadType, Program, ReportRequest, StartTime, Unit, Value, ValuesMap,
+};
 
 const PROTOCOL: &str = "OpenADR";
 const IMPORT: &str = "IMPORT_CAPACITY_LIMIT";
@@ -189,6 +193,111 @@ pub fn limits(
         }
     }
     Ok(out)
+}
+
+/// The event that carries `limits` to a VEN, in programme `program`: each consumption cap an
+/// `IMPORT_CAPACITY_LIMIT`, each feed-in cap an `EXPORT_CAPACITY_LIMIT` of its magnitude, in exact
+/// `KW` with a `KW` descriptor, one interval per limit in the order given. Caps that follow one
+/// another without a gap, all of one length, share the event's period; others carry their own.
+/// [`limits`] over a window holding them, with their provenance, gives `limits` back, also
+/// through JSON. Targets, name, priority and report descriptors are the caller's to set.
+///
+/// # Errors
+/// [`Error::Unrepresentable`] for no limits, a limit that is not one consumption or feed-in cap
+/// of at least 0 W (a band, a floor), a fraction of a kW at 10¹⁵ W or more (the `openadr` crate
+/// writes it through a 64-bit float), or a window OpenADR's duration cannot hold.
+pub fn event(program: ObjectId, limits: &[Limit]) -> Result<EventRequest, Error> {
+    let (first, rest) = limits.split_first().ok_or_else(|| {
+        refuse(
+            "intervals",
+            &"0 limits",
+            "is empty; an event carries limits",
+        )
+    })?;
+    let length = |l: &Limit| l.window().from().duration_until(l.window().until());
+    let shared = rest.iter().zip(limits).all(|(next, prev)| {
+        next.window().from() == prev.window().until() && length(next) == length(first)
+    });
+    let period = |l: &Limit| -> Result<IntervalPeriod, Error> {
+        let w = l.window();
+        let too_long = || refuse("duration", &w, "does not fit an OpenADR duration");
+        // Balanced to hours, as a VTN writes it: `PT1H`, not `PT3600S`.
+        let duration: Duration = jiff::Span::try_from(length(l))
+            .and_then(|s| s.round(jiff::SpanRound::new().largest(jiff::Unit::Hour)))
+            .map_err(|_| too_long())?
+            .to_string()
+            .parse()
+            .map_err(|_| too_long())?;
+        Ok(IntervalPeriod::new(
+            StartTime::At(to_wire(w.from())),
+            duration,
+        ))
+    };
+    let mut types = Vec::new();
+    let mut intervals = Vec::with_capacity(limits.len());
+    for (id, limit) in limits.iter().enumerate() {
+        let b = limit.bounds();
+        let (payload, watts) = match (b.min(), b.max()) {
+            (None, Some(max)) if max >= Power::ZERO => (IMPORT, max),
+            (Some(min), None) if min <= Power::ZERO => (EXPORT, min.checked_neg()?),
+            _ => {
+                return Err(refuse(
+                    "bounds",
+                    &b,
+                    "is not one consumption or feed-in cap of at least 0 W, all OpenADR's capacity limits carry",
+                ));
+            }
+        };
+        let value = kw(payload, watts)?;
+        let id = i32::try_from(id).map_err(|_| {
+            refuse(
+                "intervals",
+                &limits.len(),
+                "is more than an interval id counts",
+            )
+        })?;
+        let mut interval = Interval::new(id, vec![ValuesMap::single(kind(payload)?, value)]);
+        if !shared {
+            interval = interval.with_period(period(limit)?);
+        }
+        intervals.push(interval);
+        if !types.contains(&payload) {
+            types.push(payload);
+        }
+    }
+    let mut event = EventRequest::new(program).with_intervals(intervals);
+    if shared {
+        event = event.with_interval_period(period(first)?);
+    }
+    event.payload_descriptors = Some(
+        types
+            .into_iter()
+            .map(|t| Ok(EventPayloadDescriptor::new(kind(t)?).with_units(Unit::Kw)))
+            .collect::<Result<_, _>>()?,
+    );
+    Ok(event)
+}
+
+fn kind(name: &'static str) -> Result<PayloadType, Error> {
+    name.parse()
+        .map_err(|_| refuse("type", &name, "is not an OpenADR payload type"))
+}
+
+/// `watts` as kW: an integer when whole, else three decimals, which the `openadr` crate's JSON
+/// carries exactly below 10¹⁵ W (fifteen significant digits through `f64`).
+fn kw(payload: &'static str, watts: Power) -> Result<Value, Error> {
+    let w = watts.watts();
+    if w % 1_000 == 0 {
+        return Ok(Value::Integer(w / 1_000));
+    }
+    if w >= 1_000_000_000_000_000 {
+        return Err(refuse(
+            payload,
+            &watts,
+            "has a fraction of a kW beyond the fifteen digits OpenADR's JSON carries exactly",
+        ));
+    }
+    Ok(Value::Number(Decimal::new(w, 3)))
 }
 
 /// The one payload of type `name` in an interval, if any; two of the same type are refused

@@ -323,3 +323,251 @@ fn a_reading_that_is_not_one_isp_or_rounds_is_refused_unless_named() {
     .unwrap();
     assert_eq!(rounded.values(), [w!(0), w!(1)]);
 }
+
+// ── Towards the VEN: `event` ────────────────────────────────────────────────
+
+use flexibility::Power;
+use proptest::prelude::*;
+use wire::model::{EventRequest, ObjectId, Unit, Value};
+
+fn program() -> ObjectId {
+    ObjectId::new("site-caps").unwrap()
+}
+
+fn hour(h: i8) -> Window {
+    let from = t("2026-03-14T00:00:00Z") + flexibility::jiff::SignedDuration::from_hours(h.into());
+    Window::new(
+        from,
+        from + flexibility::jiff::SignedDuration::from_hours(1),
+    )
+    .unwrap()
+}
+
+/// `limits` of `event`, in memory and through the JSON the `openadr` crate writes.
+fn read_back(e: &EventRequest) -> [Vec<Limit>; 2] {
+    let read = |e: &EventRequest| {
+        openadr::limits(e, None, day(), t("2026-03-14T00:00:00Z"), &vtn()).unwrap()
+    };
+    let json: EventRequest = serde_json::from_str(&serde_json::to_string(e).unwrap()).unwrap();
+    [read(e), read(&json)]
+}
+
+#[test]
+fn a_cap_goes_out_in_exact_kw_and_reads_back() {
+    let cap = Limit::consumption_cap(hour(16), w!(250_001), vtn());
+    let e = openadr::event(program(), std::slice::from_ref(&cap)).unwrap();
+    let json = serde_json::to_value(&e).unwrap();
+    assert_eq!(
+        json["intervals"][0]["payloads"][0]["type"],
+        "IMPORT_CAPACITY_LIMIT"
+    );
+    assert_eq!(
+        json["intervals"][0]["payloads"][0]["values"][0].to_string(),
+        "250.001"
+    );
+    assert_eq!(json["payloadDescriptors"][0]["units"], "KW");
+    assert_eq!(json["intervalPeriod"]["duration"], "PT1H");
+    assert_eq!(json["programID"], "site-caps");
+    assert_eq!(read_back(&e), [vec![cap.clone()], vec![cap]]);
+    // A whole number of kW is a JSON integer.
+    let whole = openadr::event(
+        program(),
+        &[Limit::consumption_cap(hour(16), kw!(250), vtn())],
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&whole).unwrap()["intervals"][0]["payloads"][0]["values"][0],
+        250
+    );
+}
+
+#[test]
+fn a_feed_in_cap_is_an_export_limit_of_its_magnitude() {
+    let cap = Limit::feed_in_cap(hour(12), kw!(4), vtn()).unwrap();
+    let e = openadr::event(program(), std::slice::from_ref(&cap)).unwrap();
+    let interval = &e.intervals.as_ref().unwrap()[0];
+    assert_eq!(
+        interval.payloads[0].value_type.as_str(),
+        "EXPORT_CAPACITY_LIMIT"
+    );
+    assert_eq!(interval.payloads[0].values, [Value::Integer(4)]);
+    let d = e.payload_descriptor("EXPORT_CAPACITY_LIMIT").unwrap();
+    assert_eq!(d.units, Some(Unit::Kw));
+    assert!(e.payload_descriptor("IMPORT_CAPACITY_LIMIT").is_none());
+    assert_eq!(read_back(&e)[1], [cap]);
+}
+
+#[test]
+fn contiguous_caps_share_the_period_and_others_carry_their_own() {
+    let quarters: Vec<Limit> = (0..4)
+        .map(|q| {
+            let from =
+                t("2026-03-14T16:00:00Z") + flexibility::jiff::SignedDuration::from_mins(15 * q);
+            let w = Window::new(
+                from,
+                from + flexibility::jiff::SignedDuration::from_mins(15),
+            )
+            .unwrap();
+            Limit::consumption_cap(w, Power::from_watts(100_000 + q), vtn())
+        })
+        .collect();
+    let e = openadr::event(program(), &quarters).unwrap();
+    assert!(e.interval_period.is_some());
+    assert!(
+        e.intervals
+            .as_ref()
+            .unwrap()
+            .iter()
+            .all(|i| i.interval_period.is_none())
+    );
+    assert_eq!(read_back(&e)[1], quarters);
+
+    // A gap, an import and an export over one hour, and the order kept.
+    let mixed = vec![
+        Limit::consumption_cap(hour(18), kw!(50), vtn()),
+        Limit::consumption_cap(hour(16), kw!(80), vtn()),
+        Limit::feed_in_cap(hour(16), kw!(30), vtn()).unwrap(),
+    ];
+    let e = openadr::event(program(), &mixed).unwrap();
+    assert!(e.interval_period.is_none());
+    assert!(
+        e.intervals
+            .as_ref()
+            .unwrap()
+            .iter()
+            .all(|i| i.interval_period.is_some())
+    );
+    assert_eq!(e.payload_descriptors.as_ref().unwrap().len(), 2);
+    assert_eq!(read_back(&e), [mixed.clone(), mixed]);
+}
+
+#[test]
+fn targets_name_and_report_descriptors_are_the_callers() {
+    let e = openadr::event(
+        program(),
+        &[Limit::consumption_cap(hour(16), kw!(250), vtn())],
+    )
+    .unwrap();
+    assert_eq!(e.targets, []);
+    assert!(e.event_name.is_none() && e.report_descriptors.is_none());
+    let named = e
+        .clone()
+        .with_targets(vec!["VEN_NAME:depot".parse().unwrap()]);
+    assert_eq!(read_back(&named)[1], read_back(&e)[1]);
+}
+
+#[test]
+fn what_a_capacity_limit_cannot_carry_is_refused() {
+    let w = hour(16);
+    let refused = |l: Limit| {
+        matches!(
+            openadr::event(program(), &[l]),
+            Err(Error::Unrepresentable {
+                field: "bounds",
+                ..
+            })
+        )
+    };
+    assert!(refused(Limit::band(w, kw!(1), kw!(10), vtn()).unwrap()));
+    assert!(refused(Limit::consumption_floor(w, kw!(1), vtn())));
+    assert!(refused(Limit::feed_in_floor(w, kw!(1), vtn()).unwrap()));
+    assert!(refused(Limit::consumption_cap(w, kw!(-1), vtn())));
+    assert!(refused(Limit::new(w, Bounds::at_least(kw!(1)), vtn())));
+    assert!(refused(Limit::new(w, Bounds::default(), vtn())));
+    assert!(matches!(
+        openadr::event(program(), &[]),
+        Err(Error::Unrepresentable {
+            field: "intervals",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_kw_fraction_json_would_round_is_refused_and_whole_kw_of_any_size_is_written() {
+    let w = hour(16);
+    let at = |watts| {
+        openadr::event(
+            program(),
+            &[Limit::consumption_cap(w, Power::from_watts(watts), vtn())],
+        )
+    };
+    assert!(matches!(
+        at(1_000_000_000_000_001),
+        Err(Error::Unrepresentable {
+            field: "IMPORT_CAPACITY_LIMIT",
+            ..
+        })
+    ));
+    for watts in [999_999_999_999_999, 9_000_000_000_000_000_000] {
+        let e = at(watts).unwrap();
+        assert_eq!(
+            read_back(&e)[1][0].bounds().max(),
+            Some(Power::from_watts(watts))
+        );
+    }
+}
+
+proptest! {
+    /// Any list of caps OpenADR can carry goes out and reads back as itself, through JSON.
+    #[test]
+    fn caps_round_trip_through_json(
+        caps in prop::collection::vec((0i64..=999_999_999_999_999, any::<bool>(), 0i64..96, 1i64..=8), 1..12),
+        contiguous in any::<bool>(),
+    ) {
+        let start = t("2026-03-14T00:00:00Z");
+        let mut next = start;
+        let limits: Vec<Limit> = caps
+            .iter()
+            .map(|&(watts, feed_in, quarter, quarters)| {
+                let len = flexibility::jiff::SignedDuration::from_mins(15 * if contiguous { 4 } else { quarters });
+                let from = if contiguous { next } else { start + flexibility::jiff::SignedDuration::from_mins(15 * quarter) };
+                next = from + len;
+                let w = Window::new(from, from + len).unwrap();
+                let p = Power::from_watts(watts);
+                if feed_in { Limit::feed_in_cap(w, p, vtn()).unwrap() } else { Limit::consumption_cap(w, p, vtn()) }
+            })
+            .collect();
+        let e = openadr::event(program(), &limits).unwrap();
+        prop_assert_eq!(e.interval_period.is_some(), contiguous || limits.len() == 1);
+        let [memory, json] = read_back(&e);
+        prop_assert_eq!(&memory, &limits);
+        prop_assert_eq!(&json, &limits);
+    }
+}
+
+#[test]
+fn a_window_is_written_as_a_vtn_writes_it() {
+    let at = |from: &str, until: &str| {
+        let e = openadr::event(
+            program(),
+            &[Limit::consumption_cap(
+                Window::new(t(from), t(until)).unwrap(),
+                kw!(1),
+                vtn(),
+            )],
+        )
+        .unwrap();
+        (
+            serde_json::to_value(&e).unwrap()["intervalPeriod"]["duration"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+            read_back(&e)[1][0].window(),
+        )
+    };
+    assert_eq!(
+        at("2026-03-14T16:00:00Z", "2026-03-14T16:15:00Z").0,
+        "PT15M"
+    );
+    assert_eq!(
+        at("2026-03-14T00:00:00Z", "2026-03-15T00:00:00Z").0,
+        "PT24H"
+    );
+    let (text, w) = at("2026-03-14T16:00:00Z", "2026-03-14T17:30:00.5Z");
+    assert_eq!(text, "PT1H30M0.5S");
+    assert_eq!(
+        w,
+        Window::new(t("2026-03-14T16:00:00Z"), t("2026-03-14T17:30:00.5Z")).unwrap()
+    );
+}

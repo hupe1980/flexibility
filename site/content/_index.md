@@ -39,7 +39,7 @@ link = "@/docs/s2-and-openadr.md"
 
 [[extra.protocols]]
 name = "OpenADR 3"
-what = "Import and export capacity limits, usage reports"
+what = "Import and export capacity limits, both ways; usage reports"
 link = "@/docs/s2-and-openadr.md"
 
 [[extra.protocols]]
