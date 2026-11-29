@@ -13,7 +13,7 @@ sequences to choose from. Two features bring both into this crate's shapes, wher
 combine with every other one and a plan is checked against all of them.
 
 ```toml
-flexibility = { version = "0.1", features = ["s2", "openadr"] }
+flexibility = { version = "0.2", features = ["s2", "openadr"] }
 ```
 
 `cargo run --features openadr,s2 --example
@@ -117,7 +117,7 @@ let json = serde_json::to_string(&event)?; // "values":[250.001], "duration":"PT
 ```
 
 - **Exact kW.** 250 001 W is `250.001`; a whole number of kW is a JSON integer. A fraction of a kW
-  at 10¹⁵ W or more is refused: the `openadr` crate writes it through a 64-bit float.
+  at 10¹⁵ W or more is refused: that is more digits than a JSON number is sure to carry.
 - **Caps only.** A consumption cap is an `IMPORT_CAPACITY_LIMIT`, a feed-in cap an
   `EXPORT_CAPACITY_LIMIT` of its magnitude, each with a `KW` descriptor. A band, a floor or a
   negative cap is refused rather than sent in part.

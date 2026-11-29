@@ -1746,7 +1746,7 @@ mod openadr_conversion {
         assert!(openadr::usage(&report.content, "m", None, &two, Rounding::Exact).is_err());
     }
 
-    /// convert-openadr/SR-005: a hostile event cannot expand without bound; openadr 0.10 is pinned.
+    /// convert-openadr/SR-005: a hostile event cannot expand without bound; openadr 0.11 is pinned.
     #[test]
     fn sr_011_005_expansion_is_bounded_and_the_crate_pinned() {
         let event: Event = serde_json::from_str(&format!(
@@ -1770,19 +1770,8 @@ mod openadr_conversion {
             .find(|l| l.starts_with("openadr = {"))
             .unwrap();
         assert!(
-            line.contains("version = \"0.10\"") && line.contains("default-features = false"),
+            line.contains("version = \"0.11\"") && line.contains("default-features = false"),
             "{line}"
-        );
-        // The exact kW of `openadr::event` (spec 017): optional, no defaults, the major openadr uses.
-        let decimal = manifest
-            .lines()
-            .find(|l| l.starts_with("rust_decimal = {"))
-            .unwrap();
-        assert!(
-            decimal.contains("version = \"1.43\"")
-                && decimal.contains("default-features = false")
-                && decimal.contains("optional = true"),
-            "{decimal}"
         );
     }
 }

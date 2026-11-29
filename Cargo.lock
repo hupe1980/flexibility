@@ -258,7 +258,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "flexibility"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "cls-eedi",
  "eebus",
@@ -268,7 +268,6 @@ dependencies = [
  "metering",
  "openadr",
  "proptest",
- "rust_decimal",
  "s2-kit",
  "serde_json",
  "sha2",
@@ -512,9 +511,9 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openadr"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2080e2264123784189715cb24878b7dabd2b82affd582b09ad3f6553eae3fd0e"
+checksum = "c2e7480486e42c8337664dab811875603edacb8c91d68f3393ba2f59ede76431"
 dependencies = [
  "jiff",
  "rust_decimal",

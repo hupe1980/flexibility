@@ -49,10 +49,9 @@ use crate::{Error, Grid, Limit, Power, Provenance, Rounding, Series, Window};
 /// The `openadr` crate this feature maps to.
 pub use ::openadr as wire;
 
-use rust_decimal::Decimal;
 use wire::core::{ExpandedInterval, IntervalExpander};
 use wire::model::{
-    Duration, EventPayloadDescriptor, EventRequest, Interval, IntervalPeriod, ObjectId,
+    Decimal, Duration, EventPayloadDescriptor, EventRequest, Interval, IntervalPeriod, ObjectId,
     PayloadType, Program, ReportRequest, StartTime, Unit, Value, ValuesMap,
 };
 
@@ -204,8 +203,9 @@ pub fn limits(
 ///
 /// # Errors
 /// [`Error::Unrepresentable`] for no limits, a limit that is not one consumption or feed-in cap
-/// of at least 0 W (a band, a floor), a fraction of a kW at 10¹⁵ W or more (the `openadr` crate
-/// writes it through a 64-bit float), or a window OpenADR's duration cannot hold.
+/// of at least 0 W (a band, a floor), a fraction of a kW at 10¹⁵ W or more (more digits than a
+/// JSON number is sure to carry, which the `openadr` crate would refuse to send), or a window
+/// OpenADR's duration cannot hold.
 pub fn event(program: ObjectId, limits: &[Limit]) -> Result<EventRequest, Error> {
     let (first, rest) = limits.split_first().ok_or_else(|| {
         refuse(
@@ -220,14 +220,8 @@ pub fn event(program: ObjectId, limits: &[Limit]) -> Result<EventRequest, Error>
     });
     let period = |l: &Limit| -> Result<IntervalPeriod, Error> {
         let w = l.window();
-        let too_long = || refuse("duration", &w, "does not fit an OpenADR duration");
-        // Balanced to hours, as a VTN writes it: `PT1H`, not `PT3600S`.
-        let duration: Duration = jiff::Span::try_from(length(l))
-            .and_then(|s| s.round(jiff::SpanRound::new().largest(jiff::Unit::Hour)))
-            .map_err(|_| too_long())?
-            .to_string()
-            .parse()
-            .map_err(|_| too_long())?;
+        let duration = Duration::try_from(length(l))
+            .map_err(|_| refuse("duration", &w, "does not fit an OpenADR duration"))?;
         Ok(IntervalPeriod::new(
             StartTime::At(to_wire(w.from())),
             duration,
@@ -265,17 +259,18 @@ pub fn event(program: ObjectId, limits: &[Limit]) -> Result<EventRequest, Error>
             types.push(payload);
         }
     }
-    let mut event = EventRequest::new(program).with_intervals(intervals);
-    if shared {
-        event = event.with_interval_period(period(first)?);
-    }
-    event.payload_descriptors = Some(
-        types
-            .into_iter()
-            .map(|t| Ok(EventPayloadDescriptor::new(kind(t)?).with_units(Unit::Kw)))
-            .collect::<Result<_, _>>()?,
-    );
-    Ok(event)
+    let descriptors = types
+        .into_iter()
+        .map(|t| Ok(EventPayloadDescriptor::new(kind(t)?).with_units(Unit::Kw)))
+        .collect::<Result<_, Error>>()?;
+    let event = EventRequest::new(program)
+        .with_intervals(intervals)
+        .with_payload_descriptors(descriptors);
+    Ok(if shared {
+        event.with_interval_period(period(first)?)
+    } else {
+        event
+    })
 }
 
 fn kind(name: &'static str) -> Result<PayloadType, Error> {
@@ -283,8 +278,8 @@ fn kind(name: &'static str) -> Result<PayloadType, Error> {
         .map_err(|_| refuse("type", &name, "is not an OpenADR payload type"))
 }
 
-/// `watts` as kW: an integer when whole, else three decimals, which the `openadr` crate's JSON
-/// carries exactly below 10¹⁵ W (fifteen significant digits through `f64`).
+/// `watts` as kW: an integer when whole, else three decimals. Below 10¹⁵ W that is at most
+/// fifteen significant digits, which a JSON number (binary64) always carries exactly.
 fn kw(payload: &'static str, watts: Power) -> Result<Value, Error> {
     let w = watts.watts();
     if w % 1_000 == 0 {

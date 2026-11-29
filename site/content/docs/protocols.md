@@ -13,7 +13,7 @@ this crate's shapes and back. Each is a Cargo feature, off by default, built on 
 crate, and none of them does I/O: the protocol crate parses and sends; the converter maps values.
 
 ```toml
-flexibility = { version = "0.1", features = ["s2", "openadr"] }
+flexibility = { version = "0.2", features = ["s2", "openadr"] }
 ```
 
 ## Which converter for which job

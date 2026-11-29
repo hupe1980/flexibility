@@ -529,7 +529,12 @@ proptest! {
             })
             .collect();
         let e = openadr::event(program(), &limits).unwrap();
-        prop_assert_eq!(e.interval_period.is_some(), contiguous || limits.len() == 1);
+        let len = |l: &Limit| l.window().from().duration_until(l.window().until());
+        let shared = limits.windows(2).all(|p| {
+            p[1].window().from() == p[0].window().until() && len(&p[1]) == len(&p[0])
+        });
+        prop_assert!(!contiguous || shared);
+        prop_assert_eq!(e.interval_period.is_some(), shared);
         let [memory, json] = read_back(&e);
         prop_assert_eq!(&memory, &limits);
         prop_assert_eq!(&json, &limits);
