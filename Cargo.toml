@@ -1,7 +1,7 @@
 [package]
 name         = "flexibility"
 description  = "Grid flexibility as exact, replayable arithmetic: limits, baselines, UFTP-exact settlement, and UFTP, EEBUS, S2, OpenADR, IEC 104 converters."
-version      = "0.1.0"
+version      = "0.1.1"
 authors      = ["hupe1980"]
 edition      = "2024"
 license      = "MIT OR Apache-2.0"

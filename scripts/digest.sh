@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Recompute a flexibility digest outside Rust: `sha256:` and the SHA-256 of a canon@1 text,
-# as the Open Utility Stack writes every digest.
+# Recompute a flexibility digest outside Rust: `sha256:` and the SHA-256 of a canon@1 text.
 #
 #   scripts/digest.sh settlement.json      # or: ... | scripts/digest.sh
 #

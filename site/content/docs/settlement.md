@@ -125,7 +125,7 @@ standards (RFC 8785 and SHA-256), so any language recomputes it without this cra
 - Instants are RFC 3339 UTC; ISP lengths are ISO 8601 durations (`PT15M`); power is signed
   watts; totals are watt-seconds.
 - The `Digest` is the SHA-256 of the canonical text, written `sha256:` and 64 lowercase hex
-  digits, as every digest in the stack is. It parses back from text with `str::parse`.
+  digits. It parses back from text with `str::parse`.
 - A change to a document's shape is a new profile version (`flexibility.settlement@2`).
 
 The canonical text of the example above:

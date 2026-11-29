@@ -1,6 +1,6 @@
 +++
 title = "Documentation"
-description = "Learn flexibility: units, ISP grids, limits, storage, baselines, UFTP-exact settlement, and the UFTP, EEBUS, S2, OpenADR and IEC 104 converters."
+description = "Learn flexibility: units, ISP grids, limits, storage, baselines, UFTP-exact settlement, and converters for eight grid protocols."
 sort_by = "weight"
 template = "section.html"
 +++

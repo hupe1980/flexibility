@@ -4,6 +4,13 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-11-29
+
+### Changed
+
+- The `canon` module docs and `scripts/digest.sh` describe the digest on its own terms, without
+  pointing to an outside specification.
+
 ## [0.1.0] - 2026-11-29
 
 The first release.
@@ -33,4 +40,5 @@ The first release.
 - `Error` with a `hint()` for every refusal. No clock, I/O or floating-point arithmetic. MSRV 1.88
   for every feature.
 
+[0.1.1]: https://github.com/hupe1980/flexibility/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/hupe1980/flexibility/releases/tag/v0.1.0

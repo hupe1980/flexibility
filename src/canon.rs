@@ -1,5 +1,4 @@
-//! `canon@1`: the canonical text both parties hash, and the digest of it. It is the Open Utility
-//! Stack's one digest form (its `contracts/common/digest.md`):
+//! `canon@1`: the canonical text both parties hash, and the digest of it:
 //!
 //! - JSON in the RFC 8785 canonical form, restricted to integers, strings, arrays and objects:
 //!   keys sorted, no whitespace, strings escaped minimally, no floats anywhere.

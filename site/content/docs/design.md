@@ -24,12 +24,13 @@ on any machine.
 Power is whole watts in an `i64`, energy is whole watt-seconds, and an ISP is whole minutes,
 so power × duration is exact by construction. There is no floating-point arithmetic anywhere
 in the crate (`clippy::float_arithmetic` is denied). S2 and IEC 104 send binary floats; their
-features read each one once, through the decimal the peer wrote, and compute in integers. Literals and text are read from their decimal
-digits; a value that is not whole watts is refused, never rounded.
+features read each one once, through the decimal the peer wrote, and compute in integers.
+Literals and text are read from their decimal digits; a value that is not whole watts is
+refused, never rounded.
 
 Where a division cannot be exact — a mean of days, a ratio adjustment, an average power — the
-rounding is named (`Rounding::Exact`, `HalfAwayFromZero` or `TowardZero`) and happens once, after summing.
-All arithmetic is checked: overflow is an error, never a wrap.
+rounding is named (`Rounding::Exact`, `HalfAwayFromZero` or `TowardZero`) and happens once,
+after summing. All arithmetic is checked: overflow is an error, never a wrap.
 
 ## One sign
 
