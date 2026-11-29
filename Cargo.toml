@@ -1,0 +1,15 @@
+[package]
+name         = "flexibility"
+description  = "Grid flexibility as exact, replayable arithmetic: limits, schedules, baselines and the settlement of delivered flexibility."
+version      = "0.0.0"
+authors      = ["hupe1980"]
+edition      = "2024"
+license      = "MIT OR Apache-2.0"
+repository   = "https://github.com/hupe1980/flexibility"
+rust-version = "1.88"
+readme       = "README.md"
+keywords     = ["energy", "flexibility", "baseline", "smart-grid", "uftp"]
+categories   = ["science"]
+include      = ["/src/**", "/README.md", "/LICENSE-*"]
+
+[dependencies]
