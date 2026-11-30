@@ -82,34 +82,63 @@ pub struct DeviationEnvelope {
     provenance: Provenance,
 }
 
-/// One ISP in which an offer or order leaves a [`DeviationEnvelope`].
+/// How an ISP of an offer or order misfits a [`DeviationEnvelope`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum MisfitKind {
+    /// Offered, outside the ISP's band.
+    Outside {
+        /// The offered or ordered deviation.
+        offered: Deviation,
+        /// The band it leaves.
+        band: Band,
+    },
+    /// Offered where the request names no band.
+    Unrequested {
+        /// The offered or ordered deviation.
+        offered: Deviation,
+    },
+    /// Not offered, where the band excludes 0 W. UFTP allows it: an offer is rejected only
+    /// when it names none of the Requested ISPs [UFTP 3.1 § 3.8.3, *Request mismatch*].
+    NotOffered {
+        /// The band left unmet.
+        band: Band,
+    },
+}
+
+/// One ISP in which an offer or order misfits a [`DeviationEnvelope`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Misfit {
     /// The ISP.
     pub label: IspLabel,
-    /// The offered or ordered deviation.
-    pub offered: Deviation,
-    /// The band it leaves; `None` where the request names no band and the offer still deviates.
-    pub band: Option<Band>,
+    /// How it misfits.
+    pub kind: MisfitKind,
     /// Who set the request.
     pub source: Provenance,
 }
 
 impl fmt::Display for Misfit {
     /// `ISP 2 (00:15–00:30 +01:00): offered -5 kW outside -30 kW to -10 kW (requested) set by
-    /// dso.example request-7`.
+    /// dso.example request-7`; `… offered 1 kW where … requested nothing`; `… not offered,
+    /// outside -30 kW to -10 kW (requested) set by …`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.band {
-            Some(band) => write!(
-                f,
-                "{}: offered {} outside {band} set by {}",
-                self.label, self.offered, self.source
-            ),
-            None => write!(
-                f,
-                "{}: offered {} where {} requested nothing",
-                self.label, self.offered, self.source
-            ),
+        let (label, source) = (&self.label, &self.source);
+        match self.kind {
+            MisfitKind::Outside { offered, band } => {
+                write!(
+                    f,
+                    "{label}: offered {offered} outside {band} set by {source}"
+                )
+            }
+            MisfitKind::Unrequested { offered } => {
+                write!(
+                    f,
+                    "{label}: offered {offered} where {source} requested nothing"
+                )
+            }
+            MisfitKind::NotOffered { band } => {
+                write!(f, "{label}: not offered, outside {band} set by {source}")
+            }
         }
     }
 }
@@ -145,44 +174,57 @@ impl DeviationEnvelope {
         &self.provenance
     }
 
-    /// Every ISP in which `offer` leaves its band, and every ISP without a band in which
-    /// `offer` is not zero, in ISP order. Empty if the offer fits. `offer` may cover only some
-    /// of the request's ISPs (a [`Grid::slice`] of its grid, as UFTP offers and orders do); in
-    /// the ISPs it does not cover it deviates by nothing, which a Requested band may not allow.
+    /// Every ISP in which `offer` misfits, in ISP order; empty if it fits. `offer` is on the
+    /// request's grid or a slice of it, as UFTP offers and orders are, with a deviation per ISP
+    /// or `None` where it names none ([`uftp::profile`](crate::uftp) reads them so). An ISP it
+    /// does not name, inside or outside its slice, deviates by nothing: a misfit only where the
+    /// band excludes 0 W ([`MisfitKind::NotOffered`]).
     ///
     /// ```
     /// use flexibility::jiff::{Timestamp, tz::TimeZone};
     /// use flexibility::*;
-    /// let grid = Grid::new(Timestamp::UNIX_EPOCH, IspDuration::FIFTEEN_MINUTES, 2, TimeZone::UTC)?;
+    /// let grid = Grid::new(Timestamp::UNIX_EPOCH, IspDuration::FIFTEEN_MINUTES, 3, TimeZone::UTC)?;
     /// let need = Band::new(Deviation::from_watts(-30_000), Deviation::from_watts(-10_000), Disposition::Requested)?;
     /// let request = DeviationEnvelope::new(
-    ///     Series::new(grid.clone(), vec![Some(need), None])?,
+    ///     Series::filled(grid.clone(), Some(need)),
     ///     Provenance::new("dso.example", "request-7", Timestamp::UNIX_EPOCH),
     /// );
-    /// let offer = Series::new(grid, vec![Deviation::from_watts(-5_000), Deviation::from_watts(0)])?;
+    /// let kw = |k: i64| Some(Deviation::from_watts(k * 1_000));
+    /// let offer = Series::new(grid, vec![kw(-5), None, kw(-20)])?;
     /// let misfits = request.check(&offer)?;
     /// assert_eq!(
     ///     misfits[0].to_string(),
     ///     "ISP 1 (00:00–00:15 +00:00): offered -5 kW outside -30 kW to -10 kW (requested) set by dso.example request-7"
     /// );
+    /// assert!(matches!(misfits[1].kind, MisfitKind::NotOffered { .. }));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
     /// # Errors
     /// [`Error::GridMismatch`] if `offer` is not on the request's grid or a slice of it.
-    pub fn check(&self, offer: &Series<Deviation>) -> Result<Vec<Misfit>, Error> {
+    pub fn check<T>(&self, offer: &Series<T>) -> Result<Vec<Misfit>, Error>
+    where
+        T: Copy + Into<Option<Deviation>>,
+    {
         within(self.grid(), offer.grid())?;
-        let none = Deviation::from_watts(0);
+        let zero = Deviation::from_watts(0);
         Ok(self
             .bands
             .iter()
             .filter_map(|(isp, &band)| {
-                let offered = offer.get(isp).copied().unwrap_or(none);
-                let fits = band.map_or(offered == none, |b| b.contains(offered));
-                (!fits).then(|| Misfit {
+                let offered = offer.get(isp).copied().and_then(Into::into);
+                let kind = match (offered, band) {
+                    (Some(o), Some(b)) if !b.contains(o) => MisfitKind::Outside {
+                        offered: o,
+                        band: b,
+                    },
+                    (Some(o), None) if o != zero => MisfitKind::Unrequested { offered: o },
+                    (None, Some(b)) if !b.contains(zero) => MisfitKind::NotOffered { band: b },
+                    _ => return None,
+                };
+                Some(Misfit {
                     label: self.grid().label_total(isp),
-                    offered,
-                    band,
+                    kind,
                     source: self.provenance.clone(),
                 })
             })

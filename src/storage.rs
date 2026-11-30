@@ -34,7 +34,10 @@ use std::fmt;
 
 use jiff::Timestamp;
 
-use crate::{Energy, Envelope, Error, Grid, IspLabel, Provenance, Schedule, Violation};
+use crate::{
+    Deviation, Energy, Envelope, Error, Grid, Headroom, IspLabel, Provenance, Schedule, Violation,
+    Window,
+};
 
 /// Bounds on a stored level: an optional minimum and maximum energy, the minimum never above the
 /// maximum.
@@ -368,6 +371,116 @@ impl EnergyEnvelope {
         self.levels
             .iter()
             .any(|s| s.min.is_some() || s.max.is_some())
+    }
+
+    /// How far `plan` can move by one constant deviation in every ISP of `window` and stay inside
+    /// this envelope: the lowest and highest such deviation, `None` on a side nothing bounds.
+    /// The power bounds of the window's ISPs limit it, and so does every level bound from the
+    /// window's first ISP to the end of the grid, since the energy moved stays stored. Bounds
+    /// before the window do not move with it and are not judged. Level bounds round inward, so
+    /// every deviation in the range fits and none outside it does; the range is an interval, so
+    /// any deviation between 0 W and either end fits too, if the plan does.
+    ///
+    /// Splitting a pool deviation across devices in proportion to their steady headroom keeps
+    /// every device inside its envelope; [`pool::check_split`](crate::pool::check_split)
+    /// confirms a split.
+    ///
+    /// ```
+    /// use flexibility::jiff::{Timestamp, tz::TimeZone};
+    /// use flexibility::*;
+    /// let grid = Grid::new(Timestamp::UNIX_EPOCH, IspDuration::FIFTEEN_MINUTES, 8, TimeZone::UTC)?;
+    /// let who = Provenance::new("agr.example", "battery-1", grid.start());
+    /// let all = Window::new(grid.start(), grid.end())?;
+    /// let power = Envelope::unbounded(grid.clone()).apply(&Limit::band(all, kw!(-5), kw!(5), who.clone())?)?;
+    /// let battery = EnergyEnvelope::new(power, kwh!(5)).level_always(Level::between(kwh!(1), kwh!(9))?, who.clone())?;
+    /// let idle = Schedule::new(Series::filled(grid.clone(), kw!(0)), who);
+    ///
+    /// let hour = Window::new(grid.start(), grid.interval(4).unwrap().until())?;
+    /// let h = battery.steady_headroom(&idle, hour)?.unwrap();
+    /// assert_eq!((h.down, h.up), (Some(Deviation::from_watts(-4_000)), Some(Deviation::from_watts(4_000))));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// [`Error::GridMismatch`] if `plan` is on another grid; [`Error::NotABoundary`] if
+    /// `window` does not start and end on ISP boundaries of the grid; [`Error::Overflow`] if an
+    /// end leaves the deviation range.
+    pub fn steady_headroom(
+        &self,
+        plan: &Schedule,
+        window: Window,
+    ) -> Result<Option<Headroom>, Error> {
+        let grid = self.grid();
+        if plan.series().grid() != grid {
+            return Err(Error::GridMismatch {
+                left: grid.clone(),
+                right: plan.series().grid().clone(),
+            });
+        }
+        let not_a_boundary = |at| Error::NotABoundary {
+            at,
+            grid: grid.clone(),
+        };
+        let isps = grid
+            .isps(window)
+            .ok_or_else(|| not_a_boundary(window.from()))?;
+        if grid.interval(*isps.start()).map(Window::from) != Some(window.from()) {
+            return Err(not_a_boundary(window.from()));
+        }
+        if grid.interval(*isps.end()).map(Window::until) != Some(window.until()) {
+            return Err(not_a_boundary(window.until()));
+        }
+        let seconds = i128::from(grid.isp().minutes()) * 60;
+        let (mut down, mut up): (Option<i128>, Option<i128>) = (None, None);
+        let mut raise = |v: i128| down = Some(down.map_or(v, |d| d.max(v)));
+        let mut lower = |v: i128| up = Some(up.map_or(v, |u| u.min(v)));
+        let mut level = i128::from(self.initial.watt_seconds());
+        let mut moved: i128 = 0;
+        for ((isp, p), slot) in plan.series().iter().zip(&self.levels) {
+            let p = i128::from(p.watts());
+            level += p * seconds;
+            if isps.contains(&isp) {
+                moved += seconds;
+                let bounds = self.power.bounds(isp).unwrap_or_default();
+                if let Some(min) = bounds.min() {
+                    raise(i128::from(min.watts()) - p);
+                }
+                if let Some(max) = bounds.max() {
+                    lower(i128::from(max.watts()) - p);
+                }
+            }
+            if moved > 0 {
+                if let Some((min, _)) = slot.min {
+                    let gap = i128::from(min.watt_seconds()) - level;
+                    raise(-(-gap).div_euclid(moved));
+                }
+                if let Some((max, _)) = slot.max {
+                    lower((i128::from(max.watt_seconds()) - level).div_euclid(moved));
+                }
+            }
+        }
+        if let (Some(d), Some(u)) = (down, up)
+            && d > u
+        {
+            return Ok(None);
+        }
+        let watts = |w: Option<i128>| {
+            w.map(|w| {
+                i64::try_from(w)
+                    .map(Deviation::from_watts)
+                    .map_err(|_| Error::Overflow {
+                        quantity: "deviation",
+                        operation: "steady headroom",
+                        left: w,
+                        right: None,
+                    })
+            })
+            .transpose()
+        };
+        Ok(Some(Headroom {
+            down: watts(down)?,
+            up: watts(up)?,
+        }))
     }
 
     /// Every power violation of `plan` and every boundary whose level leaves its bounds, in ISP

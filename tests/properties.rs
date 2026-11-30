@@ -264,9 +264,27 @@ mod settlement_properties {
 mod pools {
     use super::*;
     use flexibility::pool;
-    use flexibility::{Energy, EnergyEnvelope, Level};
+    use flexibility::{Deviation, Energy, EnergyEnvelope, Level};
 
     const N: u32 = 3;
+
+    /// Each share of `total` in proportion to `weights` (all ≥ 0, `total` within their sum),
+    /// whole watts, the remainder one watt at a time to devices with room left.
+    fn proportional(total: i64, weights: &[i64]) -> Vec<i64> {
+        let sum: i64 = weights.iter().sum();
+        if sum == 0 {
+            return vec![0; weights.len()];
+        }
+        let mut shares: Vec<i64> = weights.iter().map(|w| total * w / sum).collect();
+        let mut left = total - shares.iter().sum::<i64>();
+        for (s, w) in shares.iter_mut().zip(weights) {
+            if left > 0 && *s < *w {
+                *s += 1;
+                left -= 1;
+            }
+        }
+        shares
+    }
 
     fn g() -> Grid {
         Grid::new(
@@ -350,6 +368,58 @@ mod pools {
             prop_assert!(agg.envelope().check(&pool_plan).unwrap().fits());
             let split: Vec<_> = devices.iter().map(|(e, p)| (e, p)).collect();
             prop_assert!(pool::check_split(&pool_plan, &split).unwrap().fits());
+        }
+
+        // 018 SC-002: a pool deviation within the summed steady headroom, split in proportion
+        // to it, passes the split check; one watt past a device's headroom leaves its envelope.
+        #[test]
+        fn a_proportional_split_of_the_steady_headroom_fits(
+            devices in proptest::collection::vec(device(), 1..4),
+            (first, len) in (1..=N).prop_flat_map(|f| (Just(f), 1..=N - f + 1)),
+            permille in 0_i64..=1000,
+            upward in any::<bool>(),
+        ) {
+            let grid = g();
+            let window = Window::new(
+                grid.interval(first).unwrap().from(),
+                grid.interval(first + len - 1).unwrap().until(),
+            ).unwrap();
+            let cap = 10_000;
+            let room: Vec<i64> = devices.iter().map(|(e, p)| {
+                let h = e.steady_headroom(p, window).unwrap().expect("a fitting plan has 0 W");
+                let side = if upward { h.up.map(Deviation::watts) } else { h.down.map(|d| -d.watts()) };
+                let r = side.map_or(cap, |r| r.min(cap));
+                assert!(r >= 0, "0 W fits a fitting plan");
+                r
+            }).collect();
+            let total = room.iter().sum::<i64>() * permille / 1000;
+            let sign = if upward { 1 } else { -1 };
+            let shares = proportional(total, &room);
+            let moved: Vec<Schedule> = devices.iter().zip(&shares).map(|((_, p), share)| {
+                let values = p.series().iter().map(|(isp, w)| {
+                    let d = if (first..first + len).contains(&isp) { sign * share } else { 0 };
+                    Power::from_watts(w.watts() + d)
+                }).collect();
+                Schedule::new(Series::new(grid.clone(), values).unwrap(), who())
+            }).collect();
+            let sum = (0..N as usize)
+                .map(|k| Power::from_watts(moved.iter().map(|p| p.series().values()[k].watts()).sum()))
+                .collect();
+            let pool_plan = Schedule::new(Series::new(grid.clone(), sum).unwrap(), who());
+            let split: Vec<_> = devices.iter().zip(&moved).map(|((e, _), p)| (e, p)).collect();
+            prop_assert!(pool::check_split(&pool_plan, &split).unwrap().fits());
+
+            for (e, p) in &devices {
+                let h = e.steady_headroom(p, window).unwrap().unwrap();
+                let past = if upward { h.up.map(|d| d.watts() + 1) } else { h.down.map(|d| d.watts() - 1) };
+                if let Some(d) = past {
+                    let values = p.series().iter().map(|(isp, w)| {
+                        Power::from_watts(w.watts() + if (first..first + len).contains(&isp) { d } else { 0 })
+                    }).collect();
+                    let beyond = Schedule::new(Series::new(grid.clone(), values).unwrap(), who());
+                    prop_assert!(!e.check(&beyond).unwrap().fits());
+                }
+            }
         }
 
         // SC-003: for power boxes, a pool plan fits the exact aggregate exactly when some split

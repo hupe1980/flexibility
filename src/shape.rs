@@ -777,7 +777,9 @@ impl fmt::Display for Explanation {
     }
 }
 
-/// How far a schedule may move in one ISP: `None` where the envelope has no bound.
+/// How far a schedule may move, in one ISP ([`Envelope::headroom`]) or steadily over a window
+/// ([`EnergyEnvelope::steady_headroom`](crate::EnergyEnvelope::steady_headroom)): `None` where
+/// the envelope has no bound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Headroom {
     /// To the maximum: positive is room to consume more.

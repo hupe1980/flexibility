@@ -22,9 +22,11 @@
 //!   an ISP allows what it allows, and a [`Guarantee`] (the § 14a EnWG minimum) refuses any cap
 //!   below it.
 //! - An [`EnergyEnvelope`] adds bounds on a stored [`Level`] (a car's departure energy, a
-//!   battery's capacity); [`pool`] sums devices and says whether the result is exact.
+//!   battery's capacity) and gives a device's
+//!   [steady headroom](EnergyEnvelope::steady_headroom) over a window; [`pool`] sums devices,
+//!   says whether the result is exact, and checks a split.
 //! - A [`DeviationEnvelope`] is what a flexibility request asks for: [`Band`]s on the deviation
-//!   from a baseline.
+//!   from a baseline, against which an offer's [`Misfit`]s are listed.
 //!
 //! ## Baselines and settlement
 //!
@@ -130,7 +132,7 @@ pub use grid::{Grid, IspDuration, IspLabel, MAX_ISPS, Window};
 pub use power::{__energy_literal, __literal};
 pub use power::{Deviation, Direction, Energy, Power, Rounding};
 pub use rebound::{Rebound, ReboundLine};
-pub use relative::{Band, DeviationEnvelope, Disposition, Misfit};
+pub use relative::{Band, DeviationEnvelope, Disposition, Misfit, MisfitKind};
 pub use series::Series;
 pub use settle::{DeviceId, Difference, Line, MeasurementPoint, Settlement, settle};
 pub use shape::{

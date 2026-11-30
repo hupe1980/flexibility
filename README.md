@@ -13,6 +13,8 @@ delivered: in whole watts, one sign convention, with a digest both sides recompu
   bound names who set it, and a § 14a minimum refuses any cap below it.
 - **Baselines.** Named, versioned methods (`mbma@1`, `xofy@1`, …) with required parameters, whose
   meaning never changes.
+- **Pools.** Sum devices, see how far each can move steadily without leaving its stored-energy
+  limits, and check a split before offering it.
 - **Settlement.** Delivered flexibility and power deficiency exactly as UFTP 3.1 § 2.6 computes
   them, with a canonical receipt and a `sha256:` digest anyone can reproduce.
 - **Protocols.** UFTP, EEBUS, S2, OpenADR 3, CSIP-AUS, IEC 104 and CLS.EEDI in and out, each
@@ -22,7 +24,7 @@ delivered: in whole watts, one sign convention, with a digest both sides recompu
 [Getting started](https://hupe1980.github.io/flexibility/docs/getting-started/) ·
 [API reference](https://docs.rs/flexibility) · [Changelog](CHANGELOG.md)
 
-> **Status:** 0.1, early. The API may change before 1.0; what a method id or a canonical text
+> **Status:** early. The API may change before 1.0; what a method id or a canonical text
 > computes does not.
 
 ## Install
@@ -152,6 +154,7 @@ Each asserts its own results.
 | `cargo run --example settle_an_order` | an `mbma@1` baseline, a settlement, one digest, the rebound |
 | `cargo run --example verify_a_receipt` | read the other side's settlement and diff it |
 | `cargo run --example charge_by_seven` | an EV's departure energy, a pool and a split |
+| `cargo run --example offer_from_a_pool` | three batteries: steady headroom, a split that holds, an offer that leaves an ISP out |
 | `cargo run --features uftp --example check_a_settlement` | a FlexOrder to a settlement item `uftp` accepts |
 | `cargo run --features eebus,metering --example control_box` | a § 14a control box: minimum, LPC limit, failsafe, Lastgang |
 | `cargo run --features openadr,s2 --example curtail_pv` | a VTN's export cap sent to a PV inverter over S2 |

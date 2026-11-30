@@ -233,15 +233,15 @@ fn provenance(meta: &wire::Metadata) -> Provenance {
 }
 
 /// The ISP elements of a FlexOffer option or a FlexOrder as a deviation per ISP, from the
-/// first to the last ISP they name; 0 W in an ISP between them that none names (nothing is
-/// offered there).
+/// first to the last ISP they name; `None` in an ISP between them that none names (nothing is
+/// offered there), so [`DeviationEnvelope::check`] tells it from an offered 0 W.
 ///
 /// # Errors
 /// As [`request`]; [`Error::NoData`] for no elements.
 pub fn profile(
     header: &wire::FlexHeader,
     isps: &[wire::PowerIsp],
-) -> Result<Series<Deviation>, Error> {
+) -> Result<Series<Option<Deviation>>, Error> {
     let day = grid(header)?;
     let named = expand(&day, isps, |i| i.span)?;
     let (Some((&first, _)), Some((&last, _))) = (named.first_key_value(), named.last_key_value())
@@ -251,15 +251,15 @@ pub fn profile(
         });
     };
     let values = (first..=last)
-        .map(|isp| Deviation::from_watts(named.get(&isp).map_or(0, |i| i.power)))
+        .map(|isp| named.get(&isp).map(|i| Deviation::from_watts(i.power)))
         .collect();
     Series::new(day.slice(first..=last)?, values)
 }
 
 /// The ordered deviation per ISP: the order's ISP power × its ActivationFactor, in integers,
-/// rounded once as `rounding` says. The ISP list is the offer's, copied unchanged
-/// [UFTP 3.1 § 4.2.24], and OrderedFlexPower is *"as per the referenced FlexOrder"*
-/// [§ 4.2.28]; the `uftp` crate checks settlements the same way.
+/// rounded once as `rounding` says; 0 W in an ISP the order does not name. The ISP list is the
+/// offer's, copied unchanged [UFTP 3.1 § 4.2.24], and OrderedFlexPower is *"as per the
+/// referenced FlexOrder"* [§ 4.2.28]; the `uftp` crate checks settlements the same way.
 ///
 /// # Errors
 /// As [`profile`]; [`Error::Inexact`] for a fractional watt under [`Rounding::Exact`].
@@ -278,6 +278,7 @@ pub fn ordered(order: &wire::FlexOrder, rounding: Rounding) -> Result<Series<Dev
         }
     };
     profile(&order.header, &order.isps)?.try_map(|d| {
+        let d = d.unwrap_or(Deviation::from_watts(0));
         let w = div_round(i128::from(d.watts()) * hundredths, 100, rounding)?;
         // |factor| ≤ 1, so the product fits where the power did.
         Ok(Deviation::from_watts(i64::try_from(w).unwrap_or(d.watts())))

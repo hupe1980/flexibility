@@ -16,7 +16,7 @@ The `uftp` feature maps all four to this crate's shapes using the
 [`uftp`](https://hupe1980.github.io/uftp/) crate, re-exported as `flexibility::uftp::wire`.
 
 ```toml
-flexibility = { version = "0.2", features = ["uftp"] }
+flexibility = { version = "0.3", features = ["uftp"] }
 ```
 
 The default build does not depend on `uftp`; the [protocols overview](@/docs/protocols.md) has
@@ -46,7 +46,7 @@ Agree on one in the contract.
 on the request's day: per ISP a `Band` (min and max deviation, and `Requested`, `Available` or
 `Unstated` when the message has no `Disposition` — the XSD has no default). `uftp::profile`
 reads an offer option's or an order's ISP elements as a deviation per ISP, from the first to
-the last ISP named, 0 W in between.
+the last ISP named, `None` in an ISP between them that none names.
 
 ```rust
 let env = uftp::request(&request)?;
@@ -55,6 +55,7 @@ for misfit in env.check(&offered)? {
     println!("{misfit}");
 }
 // ISP 70 (17:15–17:30 +01:00): offered -200 kW outside -500 kW to -300 kW (requested) set by dso.example 0505…
+// ISP 71 (17:30–17:45 +01:00): not offered, outside -500 kW to -300 kW (requested) set by dso.example 0505…
 ```
 
 The `uftp` crate checks references, parties and expiry; this check is about the powers.

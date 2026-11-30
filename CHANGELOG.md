@@ -4,6 +4,26 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-11-30
+
+### Added
+
+- `EnergyEnvelope::steady_headroom(&plan, window)`: the range of one constant deviation over a
+  window that keeps a plan inside its power and level bounds, level bounds after the window
+  included. A pool deviation split in proportion to it fits every device.
+- `MisfitKind`: `Outside`, `Unrequested` and `NotOffered`, for an ISP an offer leaves out where
+  the band excludes 0 W (UFTP 3.1 § 3.8.3 allows partial offers).
+- `examples/offer_from_a_pool.rs`.
+
+### Changed
+
+- **Breaking:** `Misfit` is `{ label, kind, source }`. `DeviationEnvelope::check` takes a
+  `Series<Deviation>` or a `Series<Option<Deviation>>`.
+- **Breaking:** `uftp::profile` returns `Series<Option<Deviation>>`, `None` in an ISP between
+  named ones; it read as 0 W offered before. `uftp::ordered` is unchanged (0 W there).
+- **Breaking:** `iec60870` 0.3 (re-exported as `iec104::wire`).
+- `Aggregate::Exact` documents that stored energy is checked only as level bounds.
+
 ## [0.2.0] - 2026-11-29
 
 ### Changed
@@ -54,6 +74,7 @@ The first release.
 - `Error` with a `hint()` for every refusal. No clock, I/O or floating-point arithmetic. MSRV 1.88
   for every feature.
 
+[0.3.0]: https://github.com/hupe1980/flexibility/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/hupe1980/flexibility/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/hupe1980/flexibility/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/hupe1980/flexibility/compare/v0.1.0...v0.1.1

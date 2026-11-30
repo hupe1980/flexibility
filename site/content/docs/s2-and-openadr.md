@@ -13,7 +13,7 @@ sequences to choose from. Two features bring both into this crate's shapes, wher
 combine with every other one and a plan is checked against all of them.
 
 ```toml
-flexibility = { version = "0.2", features = ["s2", "openadr"] }
+flexibility = { version = "0.3", features = ["s2", "openadr"] }
 ```
 
 `cargo run --features openadr,s2 --example

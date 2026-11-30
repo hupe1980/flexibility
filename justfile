@@ -49,6 +49,7 @@ example:
     cargo run --all-features --example control_box
     cargo run --all-features --example curtail_pv
     cargo run --all-features --example charge_by_seven
+    cargo run --all-features --example offer_from_a_pool
     cargo run --all-features --example verify_a_receipt
 
 # 📚 Build the docs with warnings denied

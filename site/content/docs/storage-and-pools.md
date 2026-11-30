@@ -1,6 +1,6 @@
 +++
 title = "Storage and pools"
-description = "Energy envelopes for batteries, cars and heat buffers: level bounds at every ISP boundary, pools that say whether they are exact, split checks."
+description = "Energy envelopes for batteries, cars and heat buffers: level bounds at every ISP boundary, steady headroom, pools that say whether they are exact, split checks."
 weight = 45
 
 [extra]
@@ -58,13 +58,40 @@ The result says in its type whether it is exact:
 
 | `Aggregate` | When | Means |
 |---|---|---|
-| `Exact` | no device has a level bound | every pool plan inside it has a split the devices can follow |
+| `Exact` | no device has a level bound | every pool plan inside it has a split the devices can follow, for example the same fraction of each device's power headroom |
 | `Outer` | any device has storage | every plan the devices can follow is inside it, but a plan inside it may have **no** split |
 
 The second row is not hypothetical. A car that must charge 10 kW in both ISPs of a half hour, and
 a 0–10 kW device beside it, aggregate to 0–20 kW with no level bound. A pool plan of 0 kW then
 20 kW is inside it, and no split works: the car would need 10 kW in the first ISP while the other
 device draws −10 kW.
+
+`Exact` holds for the envelopes as given. Stored energy is checked only as level bounds, so a
+battery given without them aggregates as `Exact`, and a split by power can still run it empty.
+Give a battery its state-of-charge window (`level_always`) and the aggregate is `Outer`.
+
+## How far can each device move?
+
+`device.steady_headroom(&plan, window)` is the lowest and highest constant deviation that keeps
+the plan inside the device's envelope in every ISP of `window`. It takes both power and stored
+energy into account, and every level bound after the window too, since the energy stays
+stored.
+
+```rust
+// 10 kWh, kept between 1 and 9 kWh, ±5 kW, holding 5 kWh, planned idle.
+let h = battery.steady_headroom(&idle, hour)?.ok_or("no steady deviation fits")?;
+assert_eq!((h.down, h.up), (Some(Deviation::from_watts(-4_000)), Some(Deviation::from_watts(4_000))));
+// Over 30 minutes the inverter is the limit: -5 kW to 5 kW.
+```
+
+- Level bounds round inward: every deviation in the range fits, and one watt beyond does not.
+- `None` means no constant deviation fits; a side that nothing bounds is `None` in `Headroom`.
+- Bounds before the window do not move with it and are not judged; `check` the plan for them.
+
+The fitting deviations form an interval, so a device whose plan fits can take any share between
+0 W and its steady headroom. Any pool deviation up to the sum of the devices' steady headrooms,
+split in proportion to them, keeps every device inside its envelope. A property test holds this
+on random batteries; `check_split` confirms each split.
 
 ## Does this split work?
 
@@ -86,4 +113,6 @@ for (device, report) in &split.devices {
 property test holds that every set of device plans that each fit sums to a plan inside the
 aggregate; another, by brute force, that for power boxes the aggregate is exact.
 
-The full program is `examples/charge_by_seven.rs`: `cargo run --example charge_by_seven`.
+The full programs are `examples/charge_by_seven.rs` (two cars) and `examples/offer_from_a_pool.rs`
+(three batteries: a split by power runs the smallest below its reserve, a split by steady headroom
+holds, and the offer leaves out the quarter hour the pool cannot hold).

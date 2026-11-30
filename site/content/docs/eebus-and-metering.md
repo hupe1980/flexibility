@@ -13,7 +13,7 @@ EEBUS, and the **meter data** that settles what happened. Two features bring the
 crate's shapes.
 
 ```toml
-flexibility = { version = "0.2", features = ["eebus", "metering"] }
+flexibility = { version = "0.3", features = ["eebus", "metering"] }
 ```
 
 ## EEBUS limits (`eebus`)

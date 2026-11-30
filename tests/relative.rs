@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use flexibility::jiff::civil::date;
 use flexibility::{
-    Band, Bounds, Deviation, DeviationEnvelope, Disposition, Error, Power, Series, kw,
+    Band, Bounds, Deviation, DeviationEnvelope, Disposition, Error, MisfitKind, Power, Series, kw,
 };
 
 fn d(kw: i64) -> Deviation {
@@ -66,7 +66,8 @@ fn a_deviation_where_nothing_was_requested_is_reported_and_zero_is_not() {
     assert_eq!(env.check(&quiet).unwrap(), []);
     let loud = Series::new(g, vec![d(-5), d(1)]).unwrap();
     let m = env.check(&loud).unwrap();
-    assert_eq!((m.len(), m[0].band), (1, None));
+    assert_eq!(m.len(), 1);
+    assert_eq!(m[0].kind, MisfitKind::Unrequested { offered: d(1) });
     assert!(
         m[0].to_string()
             .ends_with("offered +1 kW where dso.example order-42 requested nothing")
@@ -74,12 +75,40 @@ fn a_deviation_where_nothing_was_requested_is_reported_and_zero_is_not() {
 }
 
 #[test]
-fn an_offer_covering_part_of_the_request_is_read_as_zero_elsewhere() {
-    let part = Series::new(day().slice(70..=70).unwrap(), vec![d(-20)]).unwrap();
-    assert_eq!(figure_2_8().check(&part).unwrap(), []);
-    let none = Series::new(day().slice(71..=71).unwrap(), vec![d(0)]).unwrap();
-    let m = figure_2_8().check(&none).unwrap();
-    assert_eq!(m[0].label.isp(), 70, "the requested ISP left at zero");
+fn an_isp_the_offer_leaves_out_is_not_offered() {
+    let need = band(-50, -10, Disposition::Requested);
+    let part = Series::new(day().slice(71..=71).unwrap(), vec![d(0)]).unwrap();
+    let m = figure_2_8().check(&part).unwrap();
+    assert_eq!(m.len(), 1, "ISPs 69, 72, 73 allow 0 W");
+    assert_eq!(m[0].label.isp(), 70);
+    assert_eq!(m[0].kind, MisfitKind::NotOffered { band: need });
+    assert_eq!(
+        m[0].to_string(),
+        "ISP 70 (17:15–17:30 +01:00): not offered, outside -50 kW to -10 kW (requested) set by dso.example order-42"
+    );
+}
+
+#[test]
+fn a_gap_is_not_offered_and_an_offered_zero_is_outside() {
+    let need = band(-50, -10, Disposition::Requested);
+    let g = figure_2_8().grid().clone();
+    let gap = Series::new(g.clone(), vec![None, None, Some(d(0)), None, Some(d(5))]).unwrap();
+    let kinds: Vec<_> = figure_2_8()
+        .check(&gap)
+        .unwrap()
+        .into_iter()
+        .map(|m| m.kind)
+        .collect();
+    assert_eq!(kinds, [MisfitKind::NotOffered { band: need }]);
+    let zero = Series::new(g, vec![d(0); 5]).unwrap();
+    let m = figure_2_8().check(&zero).unwrap();
+    assert_eq!(
+        m[0].kind,
+        MisfitKind::Outside {
+            offered: d(0),
+            band: need
+        }
+    );
 }
 
 #[test]

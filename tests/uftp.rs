@@ -223,7 +223,7 @@ proptest! {
 mod orders {
     use super::*;
     use flexibility::uftp::FlexSign;
-    use flexibility::{Disposition, Error, Rounding};
+    use flexibility::{Disposition, Error, MisfitKind, Rounding};
     use wire::rust_decimal::Decimal;
 
     const DSO: &str = "dso.example";
@@ -364,8 +364,38 @@ mod orders {
         )
         .unwrap();
         assert_eq!(p.grid().numbers(), 69..=75);
-        let w: Vec<_> = p.values().iter().map(|d| d.watts()).collect();
-        assert_eq!(w, [-300_000, -300_000, -300_000, -300_000, 0, 0, -100_000]);
+        let w: Vec<_> = p
+            .values()
+            .iter()
+            .map(|d| d.map(flexibility::Deviation::watts))
+            .collect();
+        let named = Some(-300_000);
+        assert_eq!(w, [named, named, named, named, None, None, Some(-100_000)]);
+    }
+
+    #[test]
+    fn a_gap_in_an_offer_is_not_offered_and_a_gap_in_an_order_orders_nothing() {
+        let request = wire::FlexRequest::new(
+            header(1, "2026-12-01"),
+            "2026-11-30T18:00:00Z".parse().unwrap(),
+            vec![wire::FlexRequestIsp::requested(
+                span(69, 4),
+                -50_000,
+                -10_000,
+            )],
+        );
+        let env = uftp::request(&request).unwrap();
+        let isps = [power(69, 2, -20_000), power(72, 1, -20_000)];
+        let offered = uftp::profile(&request.header, &isps).unwrap();
+        assert_eq!(offered.get(71), Some(&None));
+        let m = env.check(&offered).unwrap();
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0].label.isp(), 71);
+        assert!(matches!(m[0].kind, MisfitKind::NotOffered { .. }));
+
+        let o = uftp::ordered(&order(isps.to_vec(), 100), Rounding::Exact).unwrap();
+        let w: Vec<_> = o.values().iter().map(|d| d.watts()).collect();
+        assert_eq!(w, [-20_000, -20_000, 0, -20_000]);
     }
 
     #[test]

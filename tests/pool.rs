@@ -5,8 +5,8 @@ mod common;
 use common::{at, day};
 use flexibility::pool::{self, Aggregate};
 use flexibility::{
-    Bounds, EnergyEnvelope, Envelope, Error, Grid, Level, Limit, Power, Provenance, Schedule,
-    Series, Window, kw, kwh, w,
+    Bounds, Deviation, Energy, EnergyEnvelope, Envelope, Error, Grid, Level, Limit, Power,
+    Provenance, Schedule, Series, Window, kw, kwh, w,
 };
 
 fn who(reference: &str) -> Provenance {
@@ -149,6 +149,176 @@ fn a_pool_needs_devices_on_one_grid() {
             ],
             who("pool")
         ),
+        Err(Error::GridMismatch { .. })
+    ));
+}
+
+// 018: what Exact promises, and the steady headroom a split is weighed by.
+
+/// 10 kWh battery kept between 1 and 9 kWh, ±5 kW, holding 5 kWh, on a two-hour grid.
+fn battery(levels: bool) -> (Grid, EnergyEnvelope) {
+    let g = day().slice(69..=76).unwrap();
+    let mut b = boxed(&g, kw!(-5), kw!(5));
+    b = EnergyEnvelope::new(b.power().clone(), kwh!(5));
+    if levels {
+        b = b
+            .level_always(Level::between(kwh!(1), kwh!(9)).unwrap(), who("soc"))
+            .unwrap();
+    }
+    (g, b)
+}
+
+fn hours(g: &Grid, first: u32, isps: u32) -> Window {
+    let from = g.interval(first).unwrap().from();
+    Window::new(from, g.interval(first + isps - 1).unwrap().until()).unwrap()
+}
+
+#[allow(clippy::unnecessary_wraps)] // compared with `Headroom`'s optional sides
+fn dev(watts: i64) -> Option<Deviation> {
+    Some(Deviation::from_watts(watts))
+}
+
+#[test]
+fn storage_without_level_bounds_is_exact_and_with_them_outer() {
+    let (_, blind) = battery(false);
+    let (_, held) = battery(true);
+    assert!(pool::aggregate(&[blind], who("pool")).unwrap().is_exact());
+    assert!(!pool::aggregate(&[held], who("pool")).unwrap().is_exact());
+}
+
+#[test]
+fn steady_headroom_is_held_by_stored_energy_over_long_windows_and_power_over_short() {
+    let (g, b) = battery(true);
+    let idle = plan(&g, &[kw!(0); 8]);
+    let h = b.steady_headroom(&idle, hours(&g, 69, 4)).unwrap().unwrap();
+    assert_eq!(
+        (h.down, h.up),
+        (dev(-4_000), dev(4_000)),
+        "4 kWh each way over an hour"
+    );
+    let h = b.steady_headroom(&idle, hours(&g, 69, 2)).unwrap().unwrap();
+    assert_eq!(
+        (h.down, h.up),
+        (dev(-5_000), dev(5_000)),
+        "the inverter, over 30 minutes"
+    );
+
+    // One watt more breaks a level bound.
+    let over = plan(
+        &g,
+        &[
+            w!(4_001),
+            w!(4_001),
+            w!(4_001),
+            w!(4_001),
+            kw!(0),
+            kw!(0),
+            kw!(0),
+            kw!(0),
+        ],
+    );
+    assert!(!b.check(&over).unwrap().fits());
+}
+
+#[test]
+fn power_bounds_alone_give_the_tightest_isp() {
+    let (g, b) = battery(false);
+    let p = plan(
+        &g,
+        &[
+            kw!(0),
+            kw!(3),
+            kw!(-1),
+            kw!(0),
+            kw!(0),
+            kw!(0),
+            kw!(0),
+            kw!(0),
+        ],
+    );
+    let h = b.steady_headroom(&p, hours(&g, 69, 3)).unwrap().unwrap();
+    assert_eq!((h.down, h.up), (dev(-4_000), dev(2_000)));
+}
+
+#[test]
+fn a_bound_after_the_window_still_holds_the_energy_moved() {
+    let (g, b) = battery(false);
+    let b = b
+        .level_at(g.end(), Level::at_least(kwh!(4)), who("reserve"))
+        .unwrap();
+    let h = b
+        .steady_headroom(&plan(&g, &[kw!(0); 8]), hours(&g, 69, 1))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        h.down,
+        dev(-4_000),
+        "1 kWh above the reserve, in a quarter hour"
+    );
+    assert_eq!(h.up, dev(5_000));
+}
+
+#[test]
+fn level_bounds_round_inward() {
+    let (g, b) = battery(false);
+    // 1 Ws of room over 900 s: no whole watt fits upward, 0 W does.
+    let b = b
+        .level_at(
+            g.end(),
+            Level::at_most(Energy::from_watt_seconds(kwh!(5).watt_seconds() + 1)),
+            who("cap"),
+        )
+        .unwrap();
+    let h = b
+        .steady_headroom(&plan(&g, &[kw!(0); 8]), hours(&g, 69, 1))
+        .unwrap()
+        .unwrap();
+    assert_eq!(h.up, dev(0));
+}
+
+#[test]
+fn a_plan_outside_gives_the_way_back_and_no_way_gives_none() {
+    let (g, b) = battery(true);
+    let full = plan(&g, &[kw!(5); 8]); // 5 kWh + 10 kWh: far above 9 kWh
+    let h = b.steady_headroom(&full, hours(&g, 69, 8)).unwrap().unwrap();
+    assert_eq!(h.up, dev(-3_000), "only a lower plan fits");
+    // Power wants at least -5 kW + 5 kW = 0 W more; the level needs less: none fits.
+    let b = EnergyEnvelope::new(
+        Envelope::unbounded(g.clone())
+            .apply(
+                &Limit::band(
+                    Window::new(g.start(), g.end()).unwrap(),
+                    kw!(5),
+                    kw!(6),
+                    who("must-run"),
+                )
+                .unwrap(),
+            )
+            .unwrap(),
+        kwh!(5),
+    )
+    .level_always(Level::between(kwh!(1), kwh!(9)).unwrap(), who("soc"))
+    .unwrap();
+    assert_eq!(b.steady_headroom(&full, hours(&g, 69, 8)).unwrap(), None);
+}
+
+#[test]
+fn a_window_off_the_grid_or_a_plan_on_another_is_refused() {
+    let (g, b) = battery(true);
+    let idle = plan(&g, &[kw!(0); 8]);
+    let mid = Window::new(at(17, 5), at(18, 0)).unwrap();
+    assert!(matches!(
+        b.steady_headroom(&idle, mid),
+        Err(Error::NotABoundary { .. })
+    ));
+    let later = Window::new(at(23, 0), at(23, 15)).unwrap();
+    assert!(matches!(
+        b.steady_headroom(&idle, later),
+        Err(Error::NotABoundary { .. })
+    ));
+    let other = plan(&grid(), &[kw!(0); 2]);
+    assert!(matches!(
+        b.steady_headroom(&other, hours(&g, 69, 1)),
         Err(Error::GridMismatch { .. })
     ));
 }

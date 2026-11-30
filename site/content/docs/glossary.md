@@ -104,6 +104,11 @@ Planned power per ISP, checked against an envelope.
 Bounds on a stored level as well as on power: a car's departure energy, a battery's capacity.
 See [Storage and pools](@/docs/storage-and-pools.md).
 
+### Steady headroom
+
+How far a device can move its plan by one constant deviation over a window and stay inside its
+power and level bounds. See [Storage and pools](@/docs/storage-and-pools.md#how-far-can-each-device-move).
+
 ### Deviation envelope
 
 What a flexibility request asks for: bounds on the deviation from a baseline per ISP, rather

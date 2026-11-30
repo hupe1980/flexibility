@@ -2,8 +2,12 @@
 //!
 //! **Check, never solve.** [`aggregate`] sums the devices' envelopes; for devices with power
 //! bounds only that sum is exact, and for storage it is an outer approximation: a pool plan
-//! inside it may have no split the devices can follow. [`Aggregate`] says which. Finding a split
-//! is a solver's job; [`check_split`] verifies one.
+//! inside it may have no split the devices can follow. [`Aggregate`] says which. Choosing a
+//! split is the caller's; [`check_split`] verifies one.
+//!
+//! For storage, [`EnergyEnvelope::steady_headroom`] gives each device's range for one constant
+//! deviation over a window, power and stored energy both. Any pool deviation up to their sum,
+//! split in proportion to them, keeps every device inside its envelope.
 //!
 //! ```
 //! use flexibility::jiff::{Timestamp, tz::TimeZone};
@@ -33,8 +37,13 @@ use crate::{
 /// The envelope of a pool, and whether it is exact.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Aggregate {
-    /// Every pool plan inside it has a split the devices can follow: no device has a level
-    /// bound, and per-ISP sums of boxes are exact.
+    /// Every pool plan inside it has a split the devices can follow, for the envelopes as given:
+    /// no device has a level bound, and per-ISP sums of boxes are exact. One such split moves
+    /// every device by the same fraction of its power headroom.
+    ///
+    /// Stored energy is checked only as level bounds. A battery given without them aggregates
+    /// as `Exact`, and a split can still run it empty; give its limits with
+    /// [`EnergyEnvelope::level_always`] and the aggregate is [`Aggregate::Outer`].
     Exact(EnergyEnvelope),
     /// An outer approximation: every plan the devices can follow together is inside it, but a
     /// plan inside it may have no valid split. Check a split with [`check_split`] before

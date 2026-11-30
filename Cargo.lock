@@ -258,7 +258,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "flexibility"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cls-eedi",
  "eebus",
@@ -373,9 +373,9 @@ checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
 
 [[package]]
 name = "iec60870"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf0c92355100fb087d6bec4976b96323059ed6387815c3360d5f4bcb04fdfe6c"
+checksum = "c5ab96d956aaade2cf32af1fb242ccb3cc3d0fa387439e7a8763c9a0cd77f8f9"
 
 [[package]]
 name = "ieee2030-5"
@@ -484,9 +484,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "metering"
-version = "0.29.0"
+version = "0.29.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "454f63c1562831beec7bec43df73eb700e3c6145a3db58f5faeac2012020e308"
+checksum = "bb11b53af70e9313ea477b8895b2e03848f0ab626780bfb400a849fa82cc79c2"
 dependencies = [
  "bnum",
  "jiff",
@@ -511,9 +511,9 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openadr"
-version = "0.11.0"
+version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2e7480486e42c8337664dab811875603edacb8c91d68f3393ba2f59ede76431"
+checksum = "cbd8073b73a5bd1e40dd36d095713ac3ea4ee809e9959f9e7425da0de25f508b"
 dependencies = [
  "jiff",
  "rust_decimal",

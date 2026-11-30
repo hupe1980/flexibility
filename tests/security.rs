@@ -755,8 +755,17 @@ fn sr_005_002_every_misfit_is_reported() {
         .check(&Series::new(g, vec![d(-5_000), d(1_000)]).unwrap())
         .unwrap();
     assert_eq!(found.len(), 2);
-    assert_eq!(found[0].band, Some(need));
-    assert_eq!(found[1].band, None, "not requested");
+    assert_eq!(
+        found[0].kind,
+        flexibility::MisfitKind::Outside {
+            offered: d(-5_000),
+            band: need
+        }
+    );
+    assert_eq!(
+        found[1].kind,
+        flexibility::MisfitKind::Unrequested { offered: d(1_000) }
+    );
     assert!(matches!(
         Band::new(d(1_000), d(-1_000), Disposition::Requested),
         Err(Error::InvertedBand { .. })
@@ -2275,7 +2284,7 @@ mod iec104_conversion {
             .find(|l| l.starts_with("iec60870 = {"))
             .unwrap();
         assert!(
-            line.contains("version = \"0.2\"") && line.contains("default-features = false"),
+            line.contains("version = \"0.3\"") && line.contains("default-features = false"),
             "{line}"
         );
     }
@@ -2346,5 +2355,96 @@ mod cls_conversion {
             line.contains("version = \"0.2\"") && line.contains("optional = true"),
             "{line}"
         );
+    }
+}
+
+// --- 018 offers from a pool -----------------------------------------------------------------------
+
+mod pool_offers {
+    use super::*;
+    use flexibility::{
+        Band, DeviationEnvelope, Disposition, EnergyEnvelope, Envelope, Level, Limit, MisfitKind,
+        Power, Schedule, kwh,
+    };
+
+    fn battery(g: &Grid) -> EnergyEnvelope {
+        let all = Window::new(g.start(), g.end()).unwrap();
+        let power = Envelope::unbounded(g.clone())
+            .apply(&Limit::band(all, kw!(-5), kw!(5), dso()).unwrap())
+            .unwrap();
+        EnergyEnvelope::new(power, kwh!(5))
+            .level_always(Level::between(kwh!(1), kwh!(9)).unwrap(), dso())
+            .unwrap()
+    }
+
+    /// pool-offers/SR-001: an ISP the offer does not name is never an offered 0 W.
+    #[test]
+    fn sr_018_001_a_gap_is_not_an_offered_zero() {
+        let g = day().slice(69..=72).unwrap();
+        let need = Band::new(
+            Deviation::from_watts(-50_000),
+            Deviation::from_watts(-10_000),
+            Disposition::Requested,
+        )
+        .unwrap();
+        let env = DeviationEnvelope::new(Series::filled(g.clone(), Some(need)), dso());
+        let o = |w| Some(Deviation::from_watts(w));
+        let gap = Series::new(g.clone(), vec![o(-20_000), o(-20_000), None, o(-20_000)]).unwrap();
+        let m = env.check(&gap).unwrap();
+        assert_eq!(m.len(), 1);
+        assert_eq!(
+            (m[0].label.isp(), m[0].kind),
+            (71, MisfitKind::NotOffered { band: need })
+        );
+        let zero = Series::new(g, vec![o(-20_000), o(-20_000), o(0), o(-20_000)]).unwrap();
+        assert!(matches!(
+            env.check(&zero).unwrap()[0].kind,
+            MisfitKind::Outside { .. }
+        ));
+    }
+
+    /// pool-offers/SR-002: no deviation in the steady headroom breaks a bound, inside or after
+    /// the window.
+    #[test]
+    fn sr_018_002_the_steady_headroom_never_lets_a_level_out() {
+        let g = day().slice(69..=76).unwrap();
+        let b = battery(&g);
+        let idle = Schedule::new(Series::filled(g.clone(), kw!(0)), dso());
+        let hour = Window::new(g.start(), g.interval(72).unwrap().until()).unwrap();
+        let h = b.steady_headroom(&idle, hour).unwrap().unwrap();
+        assert_eq!(h.up, Some(Deviation::from_watts(4_000)));
+        let shifted = |d: i64| {
+            let values = g
+                .numbers()
+                .map(|isp| Power::from_watts(if isp <= 72 { d } else { 0 }))
+                .collect();
+            Schedule::new(Series::new(g.clone(), values).unwrap(), dso())
+        };
+        assert!(b.check(&shifted(4_000)).unwrap().fits());
+        assert!(!b.check(&shifted(4_001)).unwrap().fits());
+        assert!(b.check(&shifted(-4_000)).unwrap().fits());
+        assert!(!b.check(&shifted(-4_001)).unwrap().fits());
+    }
+
+    /// pool-offers/SR-003: an end outside the deviation range is an error, never wrapped.
+    #[test]
+    fn sr_018_003_the_steady_headroom_overflows_loudly() {
+        let g = day().slice(69..=69).unwrap();
+        let all = Window::new(g.start(), g.end()).unwrap();
+        let wide = EnergyEnvelope::new(
+            Envelope::unbounded(g.clone())
+                .apply(&Limit::consumption_cap(
+                    all,
+                    Power::from_watts(i64::MAX),
+                    dso(),
+                ))
+                .unwrap(),
+            kwh!(0),
+        );
+        let plan = Schedule::new(Series::filled(g, Power::from_watts(-1)), dso());
+        assert!(matches!(
+            wide.steady_headroom(&plan, all),
+            Err(Error::Overflow { .. })
+        ));
     }
 }

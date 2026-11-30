@@ -171,7 +171,7 @@ let need = Band::new(Deviation::from_watts(-30_000), Deviation::from_watts(-10_0
 let two = Grid::new("2026-12-01T00:00:00Z".parse()?, IspDuration::FIFTEEN_MINUTES, 2, TimeZone::UTC)?;
 let dso_request = Provenance::new("dso.example", "request-7", two.start());
 let request = DeviationEnvelope::new(Series::new(two.clone(), vec![Some(need), None])?, dso_request);
-let offer = Series::new(two, vec![Deviation::from_watts(-5_000), Deviation::from_watts(0)])?;
+let offer = Series::new(two, vec![Some(Deviation::from_watts(-5_000)), None])?;
 for misfit in request.check(&offer)? {
     println!("{misfit}");
 }
@@ -181,9 +181,18 @@ for misfit in request.check(&offer)? {
 ISP 1 (00:00–00:15 +00:00): offered -5 kW outside -30 kW to -10 kW (requested) set by dso.example request-7
 ```
 
-`check` reports every ISP where the offer (or order) leaves its band, and every ISP without a
-band where it deviates anyway. An offer may cover only part of the request (a slice of its
-grid): elsewhere it deviates by nothing, which a `Requested` band may not allow.
+Each `Misfit` has a `MisfitKind`:
+
+| Kind | The ISP |
+|---|---|
+| `Outside` | offered outside its band |
+| `Unrequested` | offered where the request names no band |
+| `NotOffered` | left out of the offer, and its band excludes 0 W |
+
+The offer is a `Series<Deviation>`, or a `Series<Option<Deviation>>` with `None` where it names
+no ISP, on the request's grid or a slice of it. Leaving ISPs out is allowed: UFTP rejects an
+offer only when it names none of the `Requested` ISPs (§ 3.8.3). A DSO reads `NotOffered` as
+need still open; an aggregator checking its own offer can skip it.
 
 `request.resolve(&baseline)` gives the absolute envelope once a baseline is agreed: baseline +
 min to baseline + max in every banded ISP, set by the request's provenance, so `explain` names
