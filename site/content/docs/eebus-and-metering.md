@@ -13,7 +13,7 @@ EEBUS, and the **meter data** that settles what happened. Two features bring the
 crate's shapes.
 
 ```toml
-flexibility = { version = "0.3", features = ["eebus", "metering"] }
+flexibility = { version = "0.4", features = ["eebus", "metering"] }
 ```
 
 ## EEBUS limits (`eebus`)
@@ -24,9 +24,10 @@ sign table). So an LPC limit is a consumption cap and an LPP limit a feed-in cap
 
 ```rust
 use flexibility::eebus::{self, Direction, LimitWrite};
+use flexibility::Rounding;
 
 let write = LimitWrite::active_for(8_500, Duration::from_secs(7_200));
-let cap = eebus::limit(Direction::Consumption, &write, received, day.end(), dso)?
+let cap = eebus::limit(Direction::Consumption, &write, received, day.end(), Rounding::Exact, dso)?
     .ok_or("deactivated")?;
 // max 8.5 kW from `received` for two hours
 ```
@@ -35,10 +36,11 @@ An EEBUS duration starts when the write arrives, and this crate has no clock, so
 instant. A write without a duration lasts until the horizon you pass. A deactivated write is
 `None`.
 
-A value that is not a whole, non-negative number of watts is refused (`4200.5` W): rounding a cap
-either way changes what the operator set. A whole watt written in milliwatts is fine.
+A device may acknowledge a fraction of a watt (`4200.5` W), and is then bound by it. You name the
+rounding: `Rounding::Exact` refuses it, `Rounding::TowardZero` gives 4 200 W, the stricter cap for
+LPC and LPP alike, and `HalfAwayFromZero` the nearest watt. A negative value is always refused.
 
-`eebus::failsafe(direction, value, window, provenance)` is the failsafe limit as a cap over the
+`eebus::failsafe(direction, value, window, rounding, provenance)` is the failsafe limit as a cap over the
 window you expect the fallback to last. Apply it to an envelope with the § 14a guarantee and a
 failsafe below the minimum is refused:
 
@@ -47,8 +49,11 @@ failsafe refused: ISP 69 (17:00–17:15 +01:00): bound 4.2 kW (dso.example lpc-2
 ```
 
 `eebus::write(&limit, at)` goes the other way: the LPC or LPP write for a limit, with the
-duration left at `at`. EEBUS carries one cap, so a band (both bounds), a consumption cap below
-zero, or a limit not in force at `at` is refused. What both can carry round-trips.
+duration left at `at`. `eebus::write_open(&limit, at)` leaves the duration out, so the device
+holds the limit until it is released (`LimitWrite::deactivated()`) or replaced: a reduction
+"until further notice". EEBUS carries one cap, so both refuse a band (both bounds), a
+consumption cap below zero, or a limit not in force at `at`. What both sides can carry
+round-trips.
 
 ## The § 14a minimum (`metering`)
 

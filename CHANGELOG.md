@@ -4,6 +4,19 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-01
+
+### Added
+
+- `eebus::write_open`: an LPC or LPP write without a duration, which the device holds until it
+  is released or replaced.
+
+### Changed
+
+- **Breaking:** `eebus::limit` and `eebus::failsafe` take a `Rounding`. `TowardZero` reads an
+  acknowledged 4 200.5 W as a 4 200 W cap; `Exact` refuses it, as before.
+- **Breaking:** `s2-kit` 0.8 (re-exported as `s2::wire`) and `cls-eedi` 0.3 (as `cls::wire`).
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
@@ -74,6 +87,7 @@ The first release.
 - `Error` with a `hint()` for every refusal. No clock, I/O or floating-point arithmetic. MSRV 1.88
   for every feature.
 
+[0.4.0]: https://github.com/hupe1980/flexibility/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hupe1980/flexibility/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/hupe1980/flexibility/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/hupe1980/flexibility/compare/v0.1.1...v0.1.2

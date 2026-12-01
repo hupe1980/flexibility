@@ -144,9 +144,9 @@ dependencies = [
 
 [[package]]
 name = "cls-eedi"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f17e9beea727055cb163e8dd7718f293888bc5a08ddd571626ec8c7602a09ff5"
+checksum = "fe7e906bcc881133bc2ca45e136a919805a7f088b0ecc255a1cb003796f74fdb"
 dependencies = [
  "semver",
  "serde",
@@ -258,7 +258,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "flexibility"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cls-eedi",
  "eebus",
@@ -816,9 +816,9 @@ dependencies = [
 
 [[package]]
 name = "s2-kit"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29820c57399d176c5a46acd9fa9904dbaa99706c28411ed0524bf0861cf07cfd"
+checksum = "cd2f0c8ce6fd835e82a1a4dac07358b8c43e9afe7c7cb25667a57a922edb112c"
 dependencies = [
  "bon",
  "jiff",
@@ -878,9 +878,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.2"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures",

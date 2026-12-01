@@ -16,7 +16,7 @@ The `uftp` feature maps all four to this crate's shapes using the
 [`uftp`](https://hupe1980.github.io/uftp/) crate, re-exported as `flexibility::uftp::wire`.
 
 ```toml
-flexibility = { version = "0.3", features = ["uftp"] }
+flexibility = { version = "0.4", features = ["uftp"] }
 ```
 
 The default build does not depend on `uftp`; the [protocols overview](@/docs/protocols.md) has

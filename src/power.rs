@@ -377,6 +377,46 @@ pub(crate) fn div_round(n: i128, d: i128, rounding: Rounding) -> Result<i128, Er
     }
 }
 
+/// Why a decimal is not a power: a fraction under [`Rounding::Exact`], or outside `i64` watts.
+#[cfg(any(feature = "eebus", feature = "s2", feature = "iec104"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DecimalFault {
+    Fraction,
+    Range,
+}
+
+/// `mantissa · 10^exponent` W as whole watts, rounded as named. A power of ten beyond `i128`
+/// leaves a value below one watt (0 W unless exact) or above any power (out of range).
+#[cfg(any(feature = "eebus", feature = "s2", feature = "iec104"))]
+pub(crate) fn decimal_watts(
+    mantissa: i128,
+    exponent: i32,
+    rounding: Rounding,
+) -> Result<Power, DecimalFault> {
+    let watts = if mantissa == 0 {
+        0
+    } else if exponent >= 0 {
+        10_i128
+            .checked_pow(exponent.unsigned_abs())
+            .and_then(|f| mantissa.checked_mul(f))
+            .ok_or(DecimalFault::Range)?
+    } else {
+        match 10_i128.checked_pow(exponent.unsigned_abs()) {
+            Some(d) if rounding == Rounding::Exact && mantissa % d != 0 => {
+                return Err(DecimalFault::Fraction);
+            }
+            // `div_round` refuses only under `Exact`, and that remainder is ruled out above.
+            Some(d) => div_round(mantissa, d, rounding).map_err(|_| DecimalFault::Fraction)?,
+            // 10^39 and above: |mantissa| < 1.8 · 10^38 is below a fifth of a watt.
+            None if rounding == Rounding::Exact => return Err(DecimalFault::Fraction),
+            None => 0,
+        }
+    };
+    i64::try_from(watts)
+        .map(Power::from_watts)
+        .map_err(|_| DecimalFault::Range)
+}
+
 // --- Text ------------------------------------------------------------------------------------
 
 /// The longest power text [`Power::from_str`] reads.

@@ -36,7 +36,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
-use crate::power::div_round;
+use crate::power::{DecimalFault, decimal_watts, div_round};
 use crate::{Error, Limit, Power, Provenance, Rounding, Window};
 
 /// The `iec60870` crate this feature maps to.
@@ -258,29 +258,14 @@ pub fn limit(
             let (mantissa, scale) = float_decimal(s.value)?;
             let shown = || format!("{mantissa}e-{scale} × {unit}");
             negative(mantissa, &shown)?;
-            // mantissa · 10^-scale · 10^k W
-            if scale <= k {
-                let factor = 10_i128
-                    .checked_pow(k - scale)
-                    .ok_or_else(|| refuse("value", &shown(), "is outside the range of watts"))?;
-                to_watts(
-                    mantissa.checked_mul(factor).ok_or_else(|| {
-                        refuse("value", &shown(), "is outside the range of watts")
-                    })?,
-                    1,
-                    rounding,
-                    &shown,
-                )?
-            } else {
-                match 10_i128.checked_pow(scale - k) {
-                    Some(divisor) => to_watts(mantissa, divisor, rounding, &shown)?,
-                    // Below 10^-21 W: no whole watt; zero when a rounding is named.
-                    None if rounding == Rounding::Exact && mantissa != 0 => {
-                        return Err(refuse("value", &shown(), "is not a whole number of watts"));
-                    }
-                    None => Power::ZERO,
+            // mantissa · 10^(k - scale) W; both are at most a few dozen.
+            let exponent = i32::try_from(i64::from(k) - i64::from(scale)).unwrap_or(i32::MIN);
+            decimal_watts(mantissa, exponent, rounding).map_err(|fault| match fault {
+                DecimalFault::Fraction => {
+                    refuse("value", &shown(), "is not a whole number of watts")
                 }
-            }
+                DecimalFault::Range => refuse("value", &shown(), "is outside the range of watts"),
+            })?
         }
         (s, scale) => {
             return Err(refuse(

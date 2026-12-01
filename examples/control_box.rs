@@ -41,6 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &write,
         received,
         day.end(),
+        Rounding::Exact,
         dso.clone(),
     )?
     .ok_or("deactivated")?;
@@ -66,7 +67,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // The failsafe the box would fall back to must keep the minimum too.
     let fallback = day.window(time(17, 0, 0, 0), time(19, 0, 0, 0))?;
-    let failsafe = eebus::failsafe(Direction::Consumption, 4_200, fallback, dso)?;
+    let failsafe = eebus::failsafe(
+        Direction::Consumption,
+        4_200,
+        fallback,
+        Rounding::Exact,
+        dso,
+    )?;
     if let Err(e) = site.apply(&failsafe) {
         println!("failsafe refused: {e}");
     }

@@ -4,11 +4,16 @@
 //! [LPC-001, LPP-001] (the `eebus` crate's sign table). So an LPC limit is a consumption
 //! maximum and an LPP limit a feed-in minimum, in this crate's one sign: consumption positive.
 //! An EEBUS duration starts when the write arrives [LPC/LPP-004]; this crate has no clock, so
-//! the caller passes the instant.
+//! the caller passes the instant. A write without a duration stands until it is released or
+//! replaced; [`write_open`] sends one, and [`limit`] reads it until the caller's horizon.
+//!
+//! A device may acknowledge a fraction of a watt (4 200.5 W). The readers take a [`Rounding`]:
+//! [`Rounding::Exact`] refuses it, [`Rounding::TowardZero`] takes the whole watts below the
+//! magnitude, which is the stricter cap for LPC and LPP alike.
 //!
 //! ```
 //! use flexibility::eebus::{self, Direction, LimitWrite};
-//! use flexibility::{Provenance, kw};
+//! use flexibility::{Provenance, Rounding, kw};
 //! use std::time::Duration;
 //! # use flexibility::jiff::Timestamp;
 //! let received: Timestamp = "2026-12-01T16:00:00Z".parse()?;
@@ -16,9 +21,17 @@
 //! let box_ = Provenance::new("dso.example", "lpc", received);
 //!
 //! let write = LimitWrite::active_for(4_200, Duration::from_secs(7_200));
-//! let cap = eebus::limit(Direction::Consumption, &write, received, horizon, box_)?.expect("active");
+//! let cap = eebus::limit(Direction::Consumption, &write, received, horizon, Rounding::Exact, box_.clone())?
+//!     .expect("active");
 //! assert_eq!(cap.bounds().max(), Some(kw!(4.2)));
 //! assert_eq!(cap.window().until(), "2026-12-01T18:00:00Z".parse()?);
+//!
+//! // Acknowledged as 4 200.5 W: toward zero, the device is held to 4 200 W.
+//! let ack = LimitWrite::active(eebus::ScaledNumber::new(42_005, -1));
+//! let cap = eebus::limit(Direction::Consumption, &ack, received, horizon, Rounding::TowardZero, box_)?
+//!     .expect("active");
+//! assert_eq!(cap.bounds().max(), Some(kw!(4.2)));
+//! assert_eq!(cap.window().until(), horizon);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
@@ -26,7 +39,8 @@ use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 
-use crate::{Error, Limit, Power, Provenance, Window};
+use crate::power::{DecimalFault, decimal_watts};
+use crate::{Error, Limit, Power, Provenance, Rounding, Window};
 
 /// The `eebus` crate this feature maps to.
 pub use ::eebus as wire;
@@ -44,27 +58,33 @@ fn refuse(field: &'static str, value: &impl ToString, reason: &'static str) -> E
     }
 }
 
-/// The value as whole, non-negative watts, or refused: rounding a cap either way changes what
-/// the operator set.
-fn watts(value: ScaledNumber) -> Result<Power, Error> {
-    match value.to_i64() {
-        Some(w) if w >= 0 => Ok(Power::from_watts(w)),
-        Some(_) => Err(refuse(
+/// The magnitude in whole watts, rounded as named; a negative or absent value is refused.
+fn watts(value: ScaledNumber, rounding: Rounding) -> Result<Power, Error> {
+    let Some(number) = value.number.map(|n| i128::from(n.get())) else {
+        return Err(refuse("limit", &value, "has no number"));
+    };
+    if number < 0 {
+        return Err(refuse(
             "limit",
             &value,
             "is negative; a limit is a magnitude",
-        )),
-        None => Err(refuse("limit", &value, "is not a whole number of watts")),
+        ));
     }
+    let scale = value.scale.map_or(0, |s| i32::from(s.get()));
+    decimal_watts(number, scale, rounding).map_err(|fault| match fault {
+        DecimalFault::Fraction => refuse("limit", &value, "is not a whole number of watts"),
+        DecimalFault::Range => refuse("limit", &value, "is outside the range of watts"),
+    })
 }
 
 fn cap(
     direction: Direction,
     value: ScaledNumber,
     window: Window,
+    rounding: Rounding,
     provenance: Provenance,
 ) -> Result<Limit, Error> {
-    let p = watts(value)?;
+    let p = watts(value, rounding)?;
     match direction {
         Direction::Consumption => Ok(Limit::consumption_cap(window, p, provenance)),
         Direction::Production => Limit::feed_in_cap(window, p, provenance),
@@ -73,17 +93,18 @@ fn cap(
 
 /// The limit an LPC (`Consumption`) or LPP (`Production`) write sets, received at `received`:
 /// from then until its duration runs out, or until `horizon` if it has none. `None` for a
-/// deactivated write.
+/// deactivated write. The value is rounded as named; [`Rounding::TowardZero`] never loosens it.
 ///
 /// # Errors
-/// [`Error::Unrepresentable`] for a value that is not a whole, non-negative number of watts or
-/// a duration that ends outside the time range; [`Error::EmptyWindow`] for a zero duration or a
-/// horizon not after `received`.
+/// [`Error::Unrepresentable`] for a negative value, a fraction of a watt under
+/// [`Rounding::Exact`], a value beyond the range of watts or a duration that ends outside the
+/// time range; [`Error::EmptyWindow`] for a zero duration or a horizon not after `received`.
 pub fn limit(
     direction: Direction,
     write: &LimitWrite,
     received: Timestamp,
     horizon: Timestamp,
+    rounding: Rounding,
     provenance: Provenance,
 ) -> Result<Option<Limit>, Error> {
     if !write.is_active {
@@ -106,6 +127,7 @@ pub fn limit(
         direction,
         write.value,
         Window::new(received, until)?,
+        rounding,
         provenance,
     )
     .map(Some)
@@ -113,19 +135,20 @@ pub fn limit(
 
 /// The failsafe limit (LPC's or LPP's failsafe active power limit) as a limit over `window`:
 /// the time the caller expects the device to fall back to it, such as the failsafe duration
-/// after the heartbeat stops.
+/// after the heartbeat stops. The value is anything `eebus` reads as one ([`IntoScaled`]):
+/// whole watts, a [`ScaledNumber`] as written, or an `f64` kept to three decimals; it is
+/// rounded as for [`limit`].
 ///
 /// # Errors
-/// [`Error::Unrepresentable`] for a value that is not a whole, non-negative number of watts.
-/// The value is anything `eebus` reads as one ([`IntoScaled`]): whole watts, a
-/// [`ScaledNumber`] as written, or an `f64` kept to three decimals.
+/// [`Error::Unrepresentable`] as for [`limit`].
 pub fn failsafe(
     direction: Direction,
     value: impl IntoScaled,
     window: Window,
+    rounding: Rounding,
     provenance: Provenance,
 ) -> Result<Limit, Error> {
-    cap(direction, value.into_scaled(), window, provenance)
+    cap(direction, value.into_scaled(), window, rounding, provenance)
 }
 
 /// The LPC or LPP write that carries `limit` at instant `at`: active, its magnitude in watts,
@@ -137,6 +160,26 @@ pub fn failsafe(
 /// below zero or a feed-in minimum above zero, or a window not in force at `at` (a duration
 /// starts when the write arrives).
 pub fn write(limit: &Limit, at: Timestamp) -> Result<(Direction, LimitWrite), Error> {
+    let (direction, magnitude) = carried(limit, at)?;
+    let until = limit.window().until();
+    let left = Duration::try_from(until.duration_since(at))
+        .map_err(|_| refuse("duration", &until, "is not after the instant given"))?;
+    Ok((direction, LimitWrite::active_for(magnitude, left)))
+}
+
+/// As [`write`](fn@write), without a duration: the device holds the limit until it is released
+/// (`LimitWrite::deactivated()`) or replaced [LPC/LPP-004]. The window's end is not sent;
+/// reading the write back at `at` with a horizon gives the limit until that horizon.
+///
+/// # Errors
+/// As [`write`](fn@write).
+pub fn write_open(limit: &Limit, at: Timestamp) -> Result<(Direction, LimitWrite), Error> {
+    let (direction, magnitude) = carried(limit, at)?;
+    Ok((direction, LimitWrite::active(magnitude)))
+}
+
+/// The use case and magnitude that carry `limit` at `at`, or why EEBUS cannot.
+fn carried(limit: &Limit, at: Timestamp) -> Result<(Direction, i64), Error> {
     let window = limit.window();
     if at < window.from() || at >= window.until() {
         return Err(refuse(
@@ -146,29 +189,18 @@ pub fn write(limit: &Limit, at: Timestamp) -> Result<(Direction, LimitWrite), Er
         ));
     }
     let bounds = limit.bounds();
-    let (direction, magnitude) = match (bounds.min(), bounds.max()) {
-        (None, Some(max)) if max >= Power::ZERO => (Direction::Consumption, max.watts()),
-        (Some(min), None) if min <= Power::ZERO => (
-            Direction::Production,
-            min.watts()
-                .checked_neg()
-                .ok_or_else(|| refuse("limit", &min, "is outside the range of a magnitude"))?,
-        ),
-        _ => {
-            return Err(refuse(
-                "limit",
-                &bounds,
-                "EEBUS carries one cap: a consumption maximum of at least 0 W (LPC) or a \
-                 feed-in minimum of at most 0 W (LPP)",
-            ));
-        }
-    };
-    let left = Duration::try_from(window.until().duration_since(at)).map_err(|_| {
-        refuse(
-            "duration",
-            &window.until(),
-            "is not after the instant given",
-        )
-    })?;
-    Ok((direction, LimitWrite::active_for(magnitude, left)))
+    match (bounds.min(), bounds.max()) {
+        (None, Some(max)) if max >= Power::ZERO => Ok((Direction::Consumption, max.watts())),
+        (Some(min), None) if min <= Power::ZERO => min
+            .watts()
+            .checked_neg()
+            .map(|m| (Direction::Production, m))
+            .ok_or_else(|| refuse("limit", &min, "is outside the range of a magnitude")),
+        _ => Err(refuse(
+            "limit",
+            &bounds,
+            "EEBUS carries one cap: a consumption maximum of at least 0 W (LPC) or a \
+             feed-in minimum of at most 0 W (LPP)",
+        )),
+    }
 }

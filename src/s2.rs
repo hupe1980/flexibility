@@ -50,7 +50,7 @@
 
 use jiff::Timestamp;
 
-use crate::power::div_round;
+use crate::power::{DecimalFault, decimal_watts};
 use crate::{
     Bounds, Envelope, Error, Grid, Limit, Power, Provenance, Rounding, Schedule, Series, Window,
 };
@@ -135,24 +135,11 @@ fn rounded(
     rounding: Rounding,
     shown: &dyn Fn() -> String,
 ) -> Result<Power, Error> {
-    let Some(divisor) = 10_i128.checked_pow(scale) else {
-        // Beyond 10^38 the value is below 10^-21 W: no whole watt, and it rounds to zero.
-        return match rounding {
-            Rounding::Exact if mantissa != 0 => {
-                Err(refuse(field, &shown(), "is not a whole number of watts"))
-            }
-            _ => Ok(Power::ZERO),
-        };
-    };
-    let w = match rounding {
-        Rounding::Exact if mantissa % divisor != 0 => {
-            return Err(refuse(field, &shown(), "is not a whole number of watts"));
-        }
-        _ => div_round(mantissa, divisor, rounding)?,
-    };
-    i64::try_from(w)
-        .map(Power::from_watts)
-        .map_err(|_| refuse(field, &shown(), "is outside the range of watts"))
+    let exponent = i32::try_from(scale).map_or(i32::MIN, |s| -s);
+    decimal_watts(mantissa, exponent, rounding).map_err(|fault| match fault {
+        DecimalFault::Fraction => refuse(field, &shown(), "is not a whole number of watts"),
+        DecimalFault::Range => refuse(field, &shown(), "is outside the range of watts"),
+    })
 }
 
 /// Which power of an S2 element to read.

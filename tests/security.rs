@@ -961,6 +961,7 @@ fn sr_005_006_uftp_is_pinned_and_tested_on_the_msrv() {
 #[cfg(feature = "eebus")]
 mod eebus_limits {
     use super::*;
+    use flexibility::Rounding;
     use flexibility::eebus::wire::model::ScaledNumber;
     use flexibility::eebus::{self, Direction, LimitWrite};
     use std::time::Duration;
@@ -969,9 +970,16 @@ mod eebus_limits {
     #[test]
     fn sr_006_001_lpc_and_lpp_keep_their_sign() {
         let lpp = LimitWrite::active(3_000);
-        let cap = eebus::limit(Direction::Production, &lpp, at(12, 0), at(13, 0), dso())
-            .unwrap()
-            .unwrap();
+        let cap = eebus::limit(
+            Direction::Production,
+            &lpp,
+            at(12, 0),
+            at(13, 0),
+            Rounding::Exact,
+            dso(),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(
             (cap.bounds().min(), cap.bounds().max()),
             (Some(w(-3_000)), None)
@@ -982,9 +990,16 @@ mod eebus_limits {
             (Direction::Production, Some(3_000))
         );
         let lpc = LimitWrite::active(3_000);
-        let cap = eebus::limit(Direction::Consumption, &lpc, at(12, 0), at(13, 0), dso())
-            .unwrap()
-            .unwrap();
+        let cap = eebus::limit(
+            Direction::Consumption,
+            &lpc,
+            at(12, 0),
+            at(13, 0),
+            Rounding::Exact,
+            dso(),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(
             (cap.bounds().min(), cap.bounds().max()),
             (None, Some(w(3_000)))
@@ -995,7 +1010,14 @@ mod eebus_limits {
     #[test]
     fn sr_006_002_nothing_is_rounded_or_stretched() {
         let read = |write: LimitWrite| {
-            eebus::limit(Direction::Consumption, &write, at(17, 0), at(23, 0), dso())
+            eebus::limit(
+                Direction::Consumption,
+                &write,
+                at(17, 0),
+                at(23, 0),
+                Rounding::Exact,
+                dso(),
+            )
         };
         let half = read(LimitWrite::active(ScaledNumber::new(42_005, -1))).unwrap_err();
         assert!(half.to_string().contains("4200.5"), "{half}");
@@ -1628,7 +1650,7 @@ mod s2_conversion {
         assert!(s2::power_envelope(&open, Id::new_const("pe"), L1).is_err());
     }
 
-    /// convert-s2/SR-004: s2-kit 0.5, optional, without default features.
+    /// convert-s2/SR-004 and ems-device-path/SR-004: s2-kit 0.8, optional, without default features.
     #[test]
     fn sr_010_004_s2_kit_is_pinned_and_light() {
         let manifest = include_str!("../Cargo.toml");
@@ -1637,7 +1659,7 @@ mod s2_conversion {
             .find(|l| l.starts_with("s2-kit = {"))
             .unwrap();
         assert!(
-            line.contains("version = \"0.7\"")
+            line.contains("version = \"0.8\"")
                 && line.contains("default-features = false")
                 && line.contains("optional = true"),
             "{line}"
@@ -2344,7 +2366,7 @@ mod cls_conversion {
         );
     }
 
-    /// convert-cls/SR-004: cls-eedi is optional and pinned.
+    /// convert-cls/SR-004 and ems-device-path/SR-004: cls-eedi 0.3, optional, without default features.
     #[test]
     fn sr_016_004_the_crate_is_pinned() {
         let line = include_str!("../Cargo.toml")
@@ -2352,7 +2374,9 @@ mod cls_conversion {
             .find(|l| l.starts_with("cls-eedi = {"))
             .unwrap();
         assert!(
-            line.contains("version = \"0.2\"") && line.contains("optional = true"),
+            line.contains("version = \"0.3\"")
+                && line.contains("default-features = false")
+                && line.contains("optional = true"),
             "{line}"
         );
     }
@@ -2446,5 +2470,99 @@ mod pool_offers {
             wide.steady_headroom(&plan, all),
             Err(Error::Overflow { .. })
         ));
+    }
+}
+
+// --- 019 the ems device path ----------------------------------------------------------------------
+
+#[cfg(feature = "eebus")]
+mod ems_device_path {
+    use super::*;
+    use flexibility::Rounding;
+    use flexibility::eebus::wire::model::ScaledNumber;
+    use flexibility::eebus::{self, Direction, LimitWrite};
+
+    fn read(direction: Direction, value: ScaledNumber, rounding: Rounding) -> Result<Limit, Error> {
+        eebus::limit(
+            direction,
+            &LimitWrite::active(value),
+            at(17, 0),
+            at(23, 0),
+            rounding,
+            dso(),
+        )
+        .map(Option::unwrap)
+    }
+
+    /// ems-device-path/SR-001: toward zero never loosens an acknowledged fraction; exact refuses it.
+    #[test]
+    fn sr_019_001_an_acknowledged_fraction_never_loosens_the_cap() {
+        let ack = ScaledNumber::new(42_005, -1);
+        let lpc = read(Direction::Consumption, ack, Rounding::TowardZero).unwrap();
+        assert_eq!(lpc.bounds().max(), Some(w(4_200)));
+        let lpp = read(Direction::Production, ack, Rounding::TowardZero).unwrap();
+        assert_eq!(lpp.bounds().min(), Some(w(-4_200)));
+        let exact = read(Direction::Consumption, ack, Rounding::Exact).unwrap_err();
+        assert!(
+            matches!(
+                exact,
+                Error::Unrepresentable {
+                    protocol: "EEBUS",
+                    field: "limit",
+                    ..
+                }
+            ) && exact.to_string().contains("4200.5"),
+            "{exact}"
+        );
+    }
+
+    /// ems-device-path/SR-002: an open-ended write refuses what a timed one refuses and carries
+    /// the same use case and magnitude.
+    #[test]
+    fn sr_019_002_an_open_ended_write_carries_what_a_timed_one_does() {
+        let evening = win(17, 0, 19, 0);
+        let band = Limit::new(
+            evening,
+            flexibility::Bounds::new(Some(w(-1)), Some(w(1))).unwrap(),
+            dso(),
+        );
+        for (limit, when) in [
+            (band, at(17, 0)),
+            (Limit::consumption_cap(evening, w(-1), dso()), at(17, 0)),
+            (Limit::consumption_cap(evening, w(4_200), dso()), at(19, 0)),
+        ] {
+            assert!(matches!(
+                eebus::write_open(&limit, when),
+                Err(Error::Unrepresentable { .. })
+            ));
+        }
+        let feed_in = Limit::feed_in_cap(win(12, 0, 13, 0), w(3_000), dso()).unwrap();
+        assert_eq!(
+            eebus::write_open(&feed_in, at(12, 0)).unwrap(),
+            (Direction::Production, LimitWrite::active(3_000))
+        );
+    }
+
+    /// ems-device-path/SR-003: a scale beyond the range of watts is an error, never wrapped.
+    #[test]
+    fn sr_019_003_an_extreme_scale_is_refused_not_wrapped() {
+        for value in [
+            ScaledNumber::new(1, 19),
+            ScaledNumber::new(i64::MAX, i16::MAX),
+        ] {
+            for rounding in [Rounding::Exact, Rounding::TowardZero] {
+                assert!(matches!(
+                    read(Direction::Consumption, value, rounding),
+                    Err(Error::Unrepresentable { .. })
+                ));
+            }
+        }
+        let tiny = read(
+            Direction::Consumption,
+            ScaledNumber::new(5, i16::MIN),
+            Rounding::TowardZero,
+        )
+        .unwrap();
+        assert_eq!(tiny.bounds().max(), Some(Power::ZERO));
     }
 }

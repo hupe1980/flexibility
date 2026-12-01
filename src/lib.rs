@@ -46,7 +46,7 @@
 //! | Feature | Protocol | Maps |
 //! |---|---|---|
 //! | `uftp` | UFTP 3.1 (Shapeshifter) | requests, offers, orders and settlement items |
-//! | `eebus` | EEBUS LPC and LPP | active and failsafe limits, both ways |
+//! | `eebus` | EEBUS LPC and LPP | active and failsafe limits, timed or open-ended, both ways |
 //! | `s2` | S2 (EN 50491-12-2) | PEBC power envelopes, PPBC power sequences |
 //! | `openadr` | OpenADR 3 | import and export capacity limits, both ways; usage reports |
 //! | `csip` | CSIP-AUS (IEEE 2030.5) | dynamic operating envelopes at the connection point |
