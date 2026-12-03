@@ -125,7 +125,7 @@ assert_eq!(
 | `uftp` | UFTP 3.1 (Shapeshifter) | FlexRequest → deviation envelope; offers and orders; the `FlexOrderSettlement` item; checking a received settlement |
 | `eebus` | EEBUS LPC, LPP | active and failsafe power limits, timed or open-ended, both ways |
 | `s2` | S2 (EN 50491-12-2) | PEBC power envelopes both ways; PPBC power sequences as schedules |
-| `openadr` | OpenADR 3 | import and export capacity limits, both ways; usage reports as power |
+| `openadr` | OpenADR 3 (1.1.0) | import and export capacity limits, both ways; usage reports as power |
 | `csip` | CSIP-AUS (IEEE 2030.5) | dynamic operating envelopes at the connection point |
 | `iec104` | IEC 60870-5-104 | active-power set points (types 48–50), both ways |
 | `cls` | CLS.EEDI | control-box limits and failsafes, both ways |

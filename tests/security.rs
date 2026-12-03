@@ -1731,8 +1731,8 @@ mod openadr_conversion {
         let random =
             r#"{"start": "2026-03-14T00:00:00Z", "duration": "PT1H", "randomizeStart": "PT10M"}"#;
         assert_eq!(
-            limits(&event(KW, random, "5")).unwrap()[0].window().until(),
-            t("2026-03-14T01:10:00Z")
+            limits(&event(KW, random, "5")).unwrap()[0].window(),
+            Window::new(t("2026-03-13T23:50:00Z"), t("2026-03-14T01:10:00Z")).unwrap()
         );
         let forever = r#"{"start": "2026-03-14T06:00:00Z", "duration": "P9999Y"}"#;
         assert_eq!(
@@ -1777,7 +1777,7 @@ mod openadr_conversion {
         assert!(openadr::usage(&report.content, "m", None, &two, Rounding::Exact).is_err());
     }
 
-    /// convert-openadr/SR-005: a hostile event cannot expand without bound; openadr 0.11 is pinned.
+    /// convert-openadr/SR-005: a hostile event cannot expand without bound; openadr without defaults.
     #[test]
     fn sr_011_005_expansion_is_bounded_and_the_crate_pinned() {
         let event: Event = serde_json::from_str(&format!(
@@ -1800,10 +1800,8 @@ mod openadr_conversion {
             .lines()
             .find(|l| l.starts_with("openadr = {"))
             .unwrap();
-        assert!(
-            line.contains("version = \"0.11\"") && line.contains("default-features = false"),
-            "{line}"
-        );
+        // The version line is pinned by openadr_1_1::sr_020_006.
+        assert!(line.contains("default-features = false"), "{line}");
     }
 }
 
@@ -2564,5 +2562,146 @@ mod ems_device_path {
         )
         .unwrap();
         assert_eq!(tiny.bounds().max(), Some(Power::ZERO));
+    }
+}
+
+#[cfg(feature = "openadr")]
+mod openadr_1_1 {
+    use super::*;
+    use flexibility::jiff::Timestamp;
+    use flexibility::openadr::{self, wire};
+    use flexibility::{Limit, Rounding};
+    use wire::model::{Event, ObjectId, Program, Report};
+
+    fn t(s: &str) -> Timestamp {
+        s.parse().unwrap()
+    }
+
+    fn day() -> Window {
+        Window::new(t("2026-03-14T00:00:00Z"), t("2026-03-15T00:00:00Z")).unwrap()
+    }
+
+    fn event(descriptors: &str, payloads: &str, period: &str) -> Event {
+        serde_json::from_str(&format!(
+            r#"{{"id": "e1", "programID": "p1",
+                "createdDateTime": "2026-03-13T12:00:00Z", "modificationDateTime": "2026-03-13T12:00:00Z",
+                "payloadDescriptors": [{descriptors}], "intervalPeriod": {period},
+                "intervals": [{{"id": 0, "payloads": [{payloads}]}}]}}"#
+        ))
+        .unwrap()
+    }
+
+    const HOUR: &str = r#"{"start": "2026-03-14T00:00:00Z", "duration": "PT1H"}"#;
+    const FEEDER: &str =
+        r#"{"payloadType": "IMPORT_CAPACITY_LIMIT", "payloadLabel": "feeder", "units": "KW"}"#;
+
+    fn limits(e: &Event, program: Option<&Program>) -> Result<Vec<Limit>, Error> {
+        openadr::limits(&e.content, program, day(), day().from(), &dso())
+    }
+
+    /// openadr-1-1/SR-001: a labelled capacity limit is read, never skipped.
+    #[test]
+    fn sr_020_001_a_labelled_cap_is_read() {
+        let feeder = r#"{"type": "feeder", "values": [7.56]}"#;
+        let caps = limits(&event(FEEDER, feeder, HOUR), None).unwrap();
+        assert_eq!(caps[0].bounds().max(), Some(w(7_560)));
+        let program: Program = serde_json::from_str(&format!(
+            r#"{{"id": "p1", "programName": "p", "createdDateTime": "2026-03-01T00:00:00Z",
+                "modificationDateTime": "2026-03-01T00:00:00Z", "eventPayloadDescriptors": [{FEEDER}]}}"#
+        ))
+        .unwrap();
+        let bare = event(r#"{"payloadType": "PRICE"}"#, feeder, HOUR);
+        assert_eq!(limits(&bare, Some(&program)).unwrap(), caps);
+    }
+
+    /// openadr-1-1/SR-002: two payloads of one resolved capacity type are refused, naming both.
+    #[test]
+    fn sr_020_002_two_caps_of_one_type_are_refused() {
+        let kw = r#"{"payloadType": "IMPORT_CAPACITY_LIMIT", "units": "KW"}"#;
+        let both = r#"{"type": "feeder", "values": [7]}, {"type": "IMPORT_CAPACITY_LIMIT", "values": [5]}"#;
+        let err = limits(&event(&format!("{FEEDER}, {kw}"), both, HOUR), None).unwrap_err();
+        assert!(
+            err.to_string().contains("feeder and IMPORT_CAPACITY_LIMIT"),
+            "{err}"
+        );
+    }
+
+    /// openadr-1-1/SR-003: a labelled USAGE reading is read with its label's units.
+    #[test]
+    fn sr_020_003_labelled_usage_is_read() {
+        let report: Report = serde_json::from_str(
+            r#"{"id": "r1", "eventID": "e1", "clientName": "ven-1",
+                "createdDateTime": "2026-03-14T02:00:00Z", "modificationDateTime": "2026-03-14T02:00:00Z",
+                "payloadDescriptors": [{"payloadType": "USAGE", "payloadLabel": "meter", "units": "KWH"}],
+                "resources": [{"resourceName": "m",
+                    "intervalPeriod": {"start": "2026-03-14T00:00:00Z", "duration": "PT1H"},
+                    "intervals": [{"id": 0, "payloads": [{"type": "meter", "values": [3]}]}]}]}"#,
+        )
+        .unwrap();
+        let grid = Grid::new(
+            t("2026-03-14T00:00:00Z"),
+            IspDuration::from_minutes(60).unwrap(),
+            1,
+            flexibility::jiff::tz::TimeZone::UTC,
+        )
+        .unwrap();
+        let power = openadr::usage(&report.content, "m", None, &grid, Rounding::Exact).unwrap();
+        assert_eq!(power.values(), [kw!(3)]);
+    }
+
+    /// openadr-1-1/SR-004: a start off a whole second is refused, not published floored.
+    #[test]
+    fn sr_020_004_a_start_is_a_whole_second() {
+        let w = Window::new(t("2026-03-14T16:00:00.5Z"), t("2026-03-14T17:00:00Z")).unwrap();
+        let cap = Limit::consumption_cap(w, kw!(1), dso());
+        assert!(matches!(
+            openadr::event(ObjectId::new("p1").unwrap(), &[cap]),
+            Err(Error::Unrepresentable { field: "start", .. })
+        ));
+    }
+
+    /// openadr-1-1/SR-005: a 3.0 programme (`payloadDescriptors`) gives no unit; refused.
+    #[test]
+    fn sr_020_005_no_unit_from_a_3_0_programme() {
+        let old: Program = serde_json::from_str(
+            r#"{"id": "p1", "programName": "p", "createdDateTime": "2026-03-01T00:00:00Z",
+                "modificationDateTime": "2026-03-01T00:00:00Z",
+                "payloadDescriptors": [{"payloadType": "IMPORT_CAPACITY_LIMIT", "units": "KW"}]}"#,
+        )
+        .unwrap();
+        let cap = r#"{"type": "IMPORT_CAPACITY_LIMIT", "values": [5]}"#;
+        let bare = event(r#"{"payloadType": "PRICE"}"#, cap, HOUR);
+        assert!(matches!(
+            limits(&bare, Some(&old)),
+            Err(Error::Unrepresentable { field: "units", .. })
+        ));
+    }
+
+    /// openadr-1-1/SR-006: one `openadr`, the 1.1.0 line, reachable as `flexibility::openadr::wire`.
+    #[test]
+    fn sr_020_006_one_openadr_of_the_1_1_0_line() {
+        let manifest = include_str!("../Cargo.toml");
+        assert!(
+            manifest
+                .lines()
+                .any(|l| l.starts_with(r#"openadr = { version = "0.13""#)),
+            "openadr is not on the 0.13 (OpenADR 3 1.1.0) line"
+        );
+        let lock = include_str!("../Cargo.lock");
+        assert_eq!(lock.matches("name = \"openadr\"").count(), 1);
+        assert_eq!(wire::SPEC_VERSION, "1.1.0");
+    }
+
+    /// openadr-1-1/SR-007: a randomized cap is held from start − r until end + r.
+    #[test]
+    fn sr_020_007_randomization_widens_both_ways() {
+        let kw = r#"{"payloadType": "IMPORT_CAPACITY_LIMIT", "units": "KW"}"#;
+        let cap = r#"{"type": "IMPORT_CAPACITY_LIMIT", "values": [5]}"#;
+        let random =
+            r#"{"start": "2026-03-14T16:00:00Z", "duration": "PT1H", "randomizeStart": "PT10M"}"#;
+        assert_eq!(
+            limits(&event(kw, cap, random), None).unwrap()[0].window(),
+            Window::new(t("2026-03-14T15:50:00Z"), t("2026-03-14T17:10:00Z")).unwrap()
+        );
     }
 }

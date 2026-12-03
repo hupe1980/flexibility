@@ -13,7 +13,7 @@ sequences to choose from. Two features bring both into this crate's shapes, wher
 combine with every other one and a plan is checked against all of them.
 
 ```toml
-flexibility = { version = "0.4", features = ["s2", "openadr"] }
+flexibility = { version = "0.5", features = ["s2", "openadr"] }
 ```
 
 `cargo run --features openadr,s2 --example
@@ -76,6 +76,10 @@ once, through its shortest decimal, and computes in integers from there:
 
 ## Reading OpenADR capacity limits (`openadr`)
 
+The feature speaks OpenADR 3 1.1.0 through the [`openadr`](https://docs.rs/openadr) crate,
+re-exported as `flexibility::openadr::wire`: name the event and report types through it, and your
+application builds one copy.
+
 `openadr::limits(&event, program, window, received, &provenance)` reads an event's
 `IMPORT_CAPACITY_LIMIT` intervals as consumption caps and its `EXPORT_CAPACITY_LIMIT` intervals as
 feed-in caps, each over its own interval. The `openadr` crate's `IntervalExpander` places them in
@@ -96,12 +100,16 @@ reading, so nothing allowed by the envelope breaks the VTN's cap.
 - **The unit is required.** The payload definitions say *"meaning is indicated by units in
   associated eventPayloadDescriptor"*, so there is no default, and this crate does not guess. The
   unit comes from the event's descriptor or, where it has none for that type, from its
-  programme's (pass `Some(&program)`; User Guide §7.6). A limit without `KW` is refused.
+  programme's `eventPayloadDescriptors` (pass `Some(&program)`; User Guide §7.6). A limit
+  without `KW` is refused.
+- **Labels resolve.** A payload whose `type` is a descriptor's `payloadLabel` is that
+  descriptor's type, with its units. Two caps of one type in one interval (two labels, say) are
+  refused, naming both.
 - **Exact magnitudes.** `7.56` kW is `7 560 W`; `7.5605` kW is refused, and so is a negative or
   non-numeric value.
-- **Time is held strictly.** An interval with `randomizeStart` holds its cap until its end plus
-  the randomization, the latest any VEN may still apply it. An open-ended interval (`P9999Y`)
-  lasts until the window you asked for ends.
+- **Time is held strictly.** A VEN may shift a randomized start either way, so an interval with
+  `randomizeStart` *r* holds its cap from its start − *r* until its end + *r*. An open-ended
+  interval (`P9999Y`) lasts until the window you asked for ends.
 - **Only limits.** Prices, subscriptions, reservations and available capacity are left alone.
 - **Bounded work.** An event that repeats every second forever exceeds the expander's limit of
   10 000 intervals and is refused.
@@ -122,14 +130,15 @@ let json = serde_json::to_string(&event)?; // "values":[250.001], "duration":"PT
   `EXPORT_CAPACITY_LIMIT` of its magnitude, each with a `KW` descriptor. A band, a floor or a
   negative cap is refused rather than sent in part.
 - **Time as a VTN writes it.** Caps that follow one another, all of one length, share the
-  event's period (`PT15M`, `PT1H`); others carry their own. Targets, the event name and report
+  event's period (`PT15M`, `PT1H`); others carry their own. OpenADR 3 timestamps carry whole
+  seconds, so a cap starting at 16:00:00.5 is refused rather than published early. Targets, the event name and report
   descriptors are yours to set on the result.
 
 ## OpenADR usage reports
 
 `openadr::usage(&report, "meter-1", Some(&event), &grid, rounding)` turns a resource's `USAGE`
-readings (energy per interval, `KWH`) into average power per ISP, ready for `settle` or
-`accuracy`. Pass the event when the readings carry only its interval ids.
+readings (energy per interval, `KWH`), labelled or not, into average power per ISP, ready for
+`settle` or `accuracy`. Pass the event when the readings carry only its interval ids.
 
 Every reading must be exactly one ISP of the grid, and every ISP must have exactly one reading. A
 missing quarter is refused, never filled; so is a reading read twice. On an hourly grid, 0.0005 kWh

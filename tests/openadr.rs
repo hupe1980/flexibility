@@ -101,15 +101,19 @@ fn the_unit_is_required_and_must_be_kw() {
     }
 }
 
+/// A programme in 1.1.0 form: `eventPayloadDescriptors` holds the event defaults.
+fn programme(descriptors: &str) -> wire::model::Program {
+    serde_json::from_str(&format!(
+        r#"{{"id": "p1", "programName": "depot", "createdDateTime": "2026-03-01T00:00:00Z",
+            "modificationDateTime": "2026-03-01T00:00:00Z",
+            "eventPayloadDescriptors": [{descriptors}]}}"#
+    ))
+    .unwrap()
+}
+
 #[test]
 fn the_programme_supplies_the_unit_the_event_leaves_out() {
-    let program: wire::model::Program = serde_json::from_str(
-        r#"{"id": "p1", "programName": "depot", "createdDateTime": "2026-03-01T00:00:00Z",
-            "modificationDateTime": "2026-03-01T00:00:00Z",
-            "payloadDescriptors": [{"objectType": "EVENT_PAYLOAD_DESCRIPTOR",
-                                    "payloadType": "IMPORT_CAPACITY_LIMIT", "units": "KW"}]}"#,
-    )
-    .unwrap();
+    let program = programme(KW_IMPORT);
     let bare = event(r#"{"payloadType": "PRICE"}"#, TWO_CAPS);
     let window = day();
     let at = t("2026-03-14T00:00:00Z");
@@ -123,6 +127,81 @@ fn the_programme_supplies_the_unit_the_event_leaves_out() {
     let mut other = program.clone();
     other.id = wire::model::ObjectId::new("p2").unwrap();
     assert!(openadr::limits(&bare.content, Some(&other), window, at, &vtn()).is_err());
+}
+
+#[test]
+fn a_programme_in_3_0_form_gives_no_unit() {
+    // 1.1.0 renamed `payloadDescriptors` to `eventPayloadDescriptors`; the old key is ignored,
+    // so the cap is refused for want of a unit rather than read with a guessed one.
+    let old: wire::model::Program = serde_json::from_str(&format!(
+        r#"{{"id": "p1", "programName": "depot", "createdDateTime": "2026-03-01T00:00:00Z",
+            "modificationDateTime": "2026-03-01T00:00:00Z", "payloadDescriptors": [{KW_IMPORT}]}}"#
+    ))
+    .unwrap();
+    let bare = event(r#"{"payloadType": "PRICE"}"#, TWO_CAPS);
+    let err = openadr::limits(&bare.content, Some(&old), day(), day().from(), &vtn()).unwrap_err();
+    assert!(
+        matches!(err, Error::Unrepresentable { field: "units", .. }),
+        "{err}"
+    );
+}
+
+// ── Payload labels (OpenADR 3 1.1.0) ────────────────────────────────────────
+
+const FEEDER: &str =
+    r#"{"payloadType": "IMPORT_CAPACITY_LIMIT", "payloadLabel": "feeder", "units": "KW"}"#;
+const FEEDER_CAP: &str = r#"{"id": 0, "payloads": [{"type": "feeder", "values": [7.56]}]}"#;
+
+#[test]
+fn a_labelled_cap_is_the_cap_its_label_names() {
+    let caps = limits(&event(FEEDER, FEEDER_CAP)).unwrap();
+    assert_eq!(caps.len(), 1);
+    assert_eq!(caps[0].bounds(), Bounds::at_most(w!(7560)));
+    // The label's descriptor may come from the programme.
+    let bare = event(r#"{"payloadType": "PRICE"}"#, FEEDER_CAP);
+    let caps = openadr::limits(
+        &bare.content,
+        Some(&programme(FEEDER)),
+        day(),
+        day().from(),
+        &vtn(),
+    )
+    .unwrap();
+    assert_eq!(caps[0].bounds(), Bounds::at_most(w!(7560)));
+}
+
+#[test]
+fn a_labelled_descriptor_is_reached_only_by_its_label() {
+    let bare = r#"{"id": 0, "payloads": [{"type": "IMPORT_CAPACITY_LIMIT", "values": [5]}]}"#;
+    let err = limits(&event(FEEDER, bare)).unwrap_err();
+    assert!(
+        matches!(err, Error::Unrepresentable { field: "units", .. }),
+        "{err}"
+    );
+}
+
+#[test]
+fn two_caps_of_one_type_in_an_interval_are_refused_naming_both() {
+    let both = r#"{"id": 0, "payloads": [{"type": "feeder", "values": [7]},
+                                         {"type": "IMPORT_CAPACITY_LIMIT", "values": [5]}]}"#;
+    let err = limits(&event(&format!("{FEEDER}, {KW_IMPORT}"), both)).unwrap_err();
+    let Error::Unrepresentable { field, value, .. } = &err else {
+        panic!("{err}")
+    };
+    assert_eq!(*field, "IMPORT_CAPACITY_LIMIT");
+    assert_eq!(value, "feeder and IMPORT_CAPACITY_LIMIT");
+}
+
+#[test]
+fn a_label_is_what_its_descriptor_says() {
+    // A label no descriptor carries is its own type: not a limit.
+    let unknown = r#"{"id": 0, "payloads": [{"type": "PRICE_X", "values": [5]}]}"#;
+    assert_eq!(limits(&event(KW_IMPORT, unknown)).unwrap(), []);
+    // A label wins over the enumerated type it spells: this payload is a price.
+    let price =
+        r#"{"payloadType": "PRICE", "payloadLabel": "IMPORT_CAPACITY_LIMIT", "units": "KW"}"#;
+    let spelled = r#"{"id": 0, "payloads": [{"type": "IMPORT_CAPACITY_LIMIT", "values": [5]}]}"#;
+    assert_eq!(limits(&event(price, spelled)).unwrap(), []);
 }
 
 #[test]
@@ -144,7 +223,7 @@ fn prices_and_other_payloads_are_not_limits() {
 }
 
 #[test]
-fn a_randomized_start_holds_the_limit_until_the_latest_start_ends() {
+fn a_randomized_start_holds_the_limit_from_the_earliest_start_to_the_latest_end() {
     let e: Event = serde_json::from_str(&format!(
         r#"{{"id": "e1", "programID": "p1",
             "createdDateTime": "2026-03-13T12:00:00Z", "modificationDateTime": "2026-03-13T12:00:00Z",
@@ -153,8 +232,12 @@ fn a_randomized_start_holds_the_limit_until_the_latest_start_ends() {
             "intervals": [{{"id": 0, "payloads": [{{"type": "IMPORT_CAPACITY_LIMIT", "values": [5]}}]}}]}}"#
     ))
     .unwrap();
+    // A VEN draws its offset in either direction: held from 10 minutes early until 10 late.
     let caps = limits(&e).unwrap();
-    assert_eq!(caps[0].window().until(), t("2026-03-14T01:10:00Z"));
+    assert_eq!(
+        caps[0].window(),
+        Window::new(t("2026-03-13T23:50:00Z"), t("2026-03-14T01:10:00Z")).unwrap()
+    );
 }
 
 #[test]
@@ -175,10 +258,17 @@ fn an_open_ended_limit_lasts_until_the_window_ends() {
 }
 
 fn report(units: &str, intervals: &str) -> Report {
+    report_with(
+        &format!(r#"{{"payloadType": "USAGE", "units": "{units}"}}"#),
+        intervals,
+    )
+}
+
+fn report_with(descriptor: &str, intervals: &str) -> Report {
     serde_json::from_str(&format!(
         r#"{{"id": "r1", "eventID": "e1", "clientName": "ven-1",
             "createdDateTime": "2026-03-14T02:00:00Z", "modificationDateTime": "2026-03-14T02:00:00Z",
-            "payloadDescriptors": [{{"payloadType": "USAGE", "units": "{units}"}}],
+            "payloadDescriptors": [{descriptor}],
             "resources": [{{"resourceName": "meter-1", "intervals": [{intervals}]}}]}}"#
     ))
     .unwrap()
@@ -201,6 +291,26 @@ fn usage_readings_are_average_power_per_isp() {
         "KWH",
         r#"{"id": 0, "payloads": [{"type": "USAGE", "values": [3]}]},
            {"id": 1, "payloads": [{"type": "USAGE", "values": [4.2]}]}"#,
+    );
+    let e = event(KW_IMPORT, TWO_CAPS);
+    let power = openadr::usage(
+        &r.content,
+        "meter-1",
+        Some(&e.content),
+        &hours(),
+        Rounding::Exact,
+    )
+    .unwrap();
+    assert_eq!(power.values(), [kw!(3), kw!(4.2)]);
+}
+
+#[test]
+fn labelled_usage_readings_are_read_as_unlabelled() {
+    // The `openadr` crate's VEN runtime labels its report payloads.
+    let r = report_with(
+        r#"{"payloadType": "USAGE", "payloadLabel": "meter", "units": "KWH"}"#,
+        r#"{"id": 0, "payloads": [{"type": "meter", "values": [3]}]},
+           {"id": 1, "payloads": [{"type": "meter", "values": [4.2]}]}"#,
     );
     let e = event(KW_IMPORT, TWO_CAPS);
     let power = openadr::usage(
@@ -575,4 +685,16 @@ fn a_window_is_written_as_a_vtn_writes_it() {
         w,
         Window::new(t("2026-03-14T16:00:00Z"), t("2026-03-14T17:30:00.5Z")).unwrap()
     );
+}
+
+#[test]
+fn a_start_off_a_whole_second_is_refused() {
+    // OpenADR 3 1.1.0 timestamps carry whole seconds; the cap would be published early.
+    let w = Window::new(t("2026-03-14T16:00:00.5Z"), t("2026-03-14T17:00:00Z")).unwrap();
+    let err = openadr::event(program(), &[Limit::consumption_cap(w, kw!(1), vtn())]).unwrap_err();
+    let Error::Unrepresentable { field, value, .. } = &err else {
+        panic!("{err}")
+    };
+    assert_eq!(*field, "start");
+    assert!(value.contains("16:00:00.5"), "{value}");
 }

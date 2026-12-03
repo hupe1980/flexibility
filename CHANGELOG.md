@@ -4,6 +4,20 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-03
+
+### Changed
+
+- **Breaking:** `openadr` 0.13, OpenADR 3 **1.1.0** (re-exported as `openadr::wire`). A
+  programme's defaults are its `eventPayloadDescriptors`; a 3.0 `payloadDescriptors` gives none.
+- `openadr::limits` and `openadr::usage` read labelled payloads (`payloadLabel`) as their
+  descriptor's type and units; a labelled cap was skipped. Two caps of one type in an interval
+  are refused, naming both.
+- `openadr::limits` holds a cap with `randomizeStart` *r* from its start − *r*, as a VEN may
+  shift either way; it held only until its end + *r*.
+- `openadr::event` refuses a cap that starts off a whole second; the wire would publish it
+  early.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added
@@ -87,6 +101,7 @@ The first release.
 - `Error` with a `hint()` for every refusal. No clock, I/O or floating-point arithmetic. MSRV 1.88
   for every feature.
 
+[0.5.0]: https://github.com/hupe1980/flexibility/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hupe1980/flexibility/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hupe1980/flexibility/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/hupe1980/flexibility/compare/v0.1.2...v0.2.0

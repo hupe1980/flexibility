@@ -1,7 +1,7 @@
 [package]
 name         = "flexibility"
 description  = "Grid flexibility as exact, replayable arithmetic: limits, baselines, UFTP-exact settlement, and UFTP, EEBUS, S2, OpenADR, CSIP-AUS, IEC 104, CLS.EEDI converters."
-version      = "0.4.0"
+version      = "0.5.0"
 authors      = ["hupe1980"]
 edition      = "2024"
 license      = "MIT OR Apache-2.0"
@@ -33,8 +33,8 @@ iec60870 = { version = "0.3", default-features = false, optional = true }
 cls-eedi = { version = "0.3", default-features = false, optional = true }
 # The CSIP-AUS converter (`--features csip`): IEEE 2030.5 site import and export limits.
 ieee2030-5 = { version = "0.2", default-features = false, features = ["csip-aus"], optional = true }
-# The OpenADR 3 converter (`--features openadr`): capacity limits and usage reports.
-openadr = { version = "0.11", default-features = false, features = ["std", "jiff"], optional = true }
+# The OpenADR 3 (1.1.0) converter (`--features openadr`): capacity limits and usage reports.
+openadr = { version = "0.13", default-features = false, features = ["std", "jiff"], optional = true }
 
 [features]
 # Map UFTP 3.1 requests, offers, orders and settlements, and check received ones.

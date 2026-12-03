@@ -13,7 +13,7 @@ this crate's shapes and back. Each is a Cargo feature, off by default, built on 
 crate, and none of them does I/O: the protocol crate parses and sends; the converter maps values.
 
 ```toml
-flexibility = { version = "0.4", features = ["s2", "openadr"] }
+flexibility = { version = "0.5", features = ["s2", "openadr"] }
 ```
 
 ## Which converter for which job
@@ -24,7 +24,7 @@ flexibility = { version = "0.4", features = ["s2", "openadr"] }
 | `eebus` | EEBUS LPC / LPP | a control box or energy manager to a device | consumption and feed-in caps, both ways | [EEBUS and metering](@/docs/eebus-and-metering.md) |
 | `metering` | German metering rules | the meter operator's data | the § 14a minimum as a guarantee; Lastgang energy as power | [EEBUS and metering](@/docs/eebus-and-metering.md) |
 | `s2` | S2 (EN 50491-12-2) | an energy manager and a device | PEBC envelopes both ways; PPBC sequences as schedules | [S2 and OpenADR](@/docs/s2-and-openadr.md) |
-| `openadr` | OpenADR 3 | a VTN (utility) to a VEN (site) | capacity caps over their own intervals, both ways; usage as power | [S2 and OpenADR](@/docs/s2-and-openadr.md) |
+| `openadr` | OpenADR 3 (1.1.0) | a VTN (utility) to a VEN (site) | capacity caps over their own intervals, both ways; usage as power | [S2 and OpenADR](@/docs/s2-and-openadr.md) |
 | `csip` | CSIP-AUS (IEEE 2030.5) | a utility server to a connection point | an envelope per quarter hour, by CSIP's own rules | [IEC 104, CLS and CSIP-AUS](@/docs/control-protocols.md) |
 | `iec104` | IEC 60870-5-104 | a control centre to a plant or site | active-power caps, both ways | [IEC 104, CLS and CSIP-AUS](@/docs/control-protocols.md) |
 | `cls` | CLS.EEDI | a grid backend, through a smart meter gateway | control-box caps and failsafes, both ways | [IEC 104, CLS and CSIP-AUS](@/docs/control-protocols.md) |

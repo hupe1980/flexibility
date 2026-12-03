@@ -38,7 +38,7 @@ what = "PEBC power envelopes, PPBC power sequences (EN 50491-12-2)"
 link = "@/docs/s2-and-openadr.md"
 
 [[extra.protocols]]
-name = "OpenADR 3"
+name = "OpenADR 3 (1.1.0)"
 what = "Import and export capacity limits, both ways; usage reports"
 link = "@/docs/s2-and-openadr.md"
 
