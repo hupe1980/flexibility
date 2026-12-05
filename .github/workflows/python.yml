@@ -53,7 +53,7 @@ jobs:
       - name: Test the wheel
         if: matrix.test
         run: |
-          python -m pip install --only-binary :all: python/dist/*.whl pytest hypothesis numpy pandas polars
+          python -m pip install --only-binary :all: python/dist/*.whl pytest hypothesis tzdata numpy pandas polars
           python -m pytest -q python/tests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -89,11 +89,12 @@ jobs:
           working-directory: python
           args: --release --locked --out dist -i python${{ matrix.python }}
       # The frame libraries are optional: their tests skip where no free-threaded wheel exists.
+      # tzdata: Windows has no system zone database for zoneinfo.
       - name: Test the wheel with the GIL off
         env:
           PYTHON: ${{ steps.python.outputs.python-path }}
         run: |
-          "$PYTHON" -m pip install --only-binary :all: python/dist/*.whl pytest hypothesis
+          "$PYTHON" -m pip install --only-binary :all: python/dist/*.whl pytest hypothesis tzdata
           "$PYTHON" -m pip install --only-binary :all: numpy || true
           "$PYTHON" -c 'import sys, flexibility; assert not sys._is_gil_enabled(), "importing flexibility turned the GIL on"'
           "$PYTHON" -m pytest -q python/tests
