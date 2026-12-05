@@ -93,7 +93,7 @@ impl FromStr for MethodId {
             .into_iter()
             .find(|m| m.as_str() == text)
             .ok_or_else(|| Error::ParseMethod {
-                text: text.chars().take(80).collect(),
+                text: crate::error::shown(text),
             })
     }
 }

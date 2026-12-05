@@ -25,6 +25,9 @@ Every feature needs Rust 1.88 or later. The default build's runtime dependencies
 [`cls-eedi`](https://hupe1980.github.io/cls-eedi/) and
 [`metering`](https://hupe1980.github.io/metering).
 
+In Python, `pip install flexibility`: the same numbers, text and digests, with pandas and
+Polars frames out. See [Python](@/docs/python.md).
+
 ## Run the examples
 
 Each example asserts its own results, so a run that finishes is a run that passed.

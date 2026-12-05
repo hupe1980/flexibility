@@ -75,7 +75,7 @@ impl FromStr for Digest {
     /// `sha256:` and 64 hex digits, either case.
     fn from_str(text: &str) -> Result<Digest, Error> {
         let bad = || Error::ParseDigest {
-            text: text.chars().take(80).collect(),
+            text: crate::error::shown(text),
         };
         let b = text.strip_prefix("sha256:").ok_or_else(bad)?.as_bytes();
         if b.len() != 64 {

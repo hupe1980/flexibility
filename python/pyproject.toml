@@ -1,0 +1,76 @@
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "flexibility"
+# From python/Cargo.toml: the version and the readme. A static readme would resolve to the
+# crate's README.md when a wheel is built from the sdist.
+dynamic = ["version", "readme"]
+description = "Grid flexibility as exact, replayable arithmetic: limits, baselines, UFTP-exact settlement with verifiable receipts, and UFTP, OpenADR 3 and S2 messages"
+requires-python = ">=3.11"
+license = "MIT OR Apache-2.0"
+# Copies of the repository's files (`just python` checks they are identical).
+license-files = ["licenses/*"]
+authors = [{ name = "hupe1980" }]
+keywords = ["energy", "flexibility", "demand-response", "baseline", "settlement", "uftp", "shapeshifter", "openadr", "s2", "smart-grid"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: Free Threading :: 2 - Beta",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+numpy = ["numpy>=1.26"]
+pandas = ["pandas>=2.2"]
+polars = ["polars>=1.0"]
+
+[project.urls]
+Homepage = "https://hupe1980.github.io/flexibility/"
+Documentation = "https://hupe1980.github.io/flexibility/docs/python/"
+Repository = "https://github.com/hupe1980/flexibility"
+Changelog = "https://github.com/hupe1980/flexibility/blob/main/CHANGELOG.md"
+
+[tool.maturin]
+module-name = "flexibility._native"
+features = ["pyo3/extension-module"]
+locked = true
+# A locally built extension or bytecode must never reach a wheel or the sdist.
+exclude = ["**/__pycache__/**", "**/*.pyc", "**/*.so", "**/*.pyd", "**/*.dylib"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "RUF"]
+# Typographic dashes in docstrings, as in the Rust docs.
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+strict = true
+
+# `just python`: build, test, type-check.
+[dependency-groups]
+dev = [
+    "hypothesis>=6.140",
+    "maturin>=1.16,<2",
+    "mypy>=1.18",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "pandas-stubs>=2.2",
+    "polars>=1.0",
+    "pytest>=8.4",
+    "ruff>=0.13",
+]

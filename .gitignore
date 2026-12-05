@@ -17,3 +17,12 @@
 # Zola build output.
 site/public/
 /public/
+
+# Python package: the built extension, caches.
+/python/flexibility/*.so
+/python/flexibility/*.pyd
+__pycache__/
+.hypothesis/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/

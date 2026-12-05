@@ -4,6 +4,37 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [0.6.0] - 2026-12-05
+
+### Added
+
+- **The Python package** [`flexibility`](https://pypi.org/project/flexibility/): the crate,
+  typed, immutable and free-threaded, with numpy, pandas and Polars frames out, and OpenADR 3,
+  S2 and UFTP 3.1 messages in (`flexibility.openadr`, `.s2`, `.uftp`). Every parameter that
+  changes a result is required, as in the crate. Wheels for Linux, macOS and Windows on x86-64
+  and ARM, CPython 3.11+ and 3.14t, published with attestations. See the
+  [Python guide](https://hupe1980.github.io/flexibility/docs/python/).
+- `just python` and `just python-dist`.
+
+### Changed
+
+- **Breaking:** `openadr` 0.14 (re-exported as `openadr::wire`). A programme in 3.0 form
+  (`payloadDescriptors`) is refused when read, naming the 1.1.0 keys; it used to read with no
+  descriptors, which `openadr::limits` then refused for want of a unit. A `Timestamp` with a
+  fraction of a second no longer serializes; `openadr::event` still refuses such a start first,
+  naming the field.
+- **Breaking:** `uftp` 0.4 (re-exported as `uftp::wire`).
+- The repository root is a Cargo workspace (`python` is a member, not published to
+  crates.io); the crate and the Python package share `[workspace.package] version`.
+
+### Fixed
+
+- A `ParsePower`, `ParseDigest` or `ParseMethod` error quoted control characters of the text
+  it refused as they came; they are escaped, as in every other message that quotes received
+  text.
+
 ## [0.5.0] - 2026-12-03
 
 ### Changed
@@ -101,6 +132,8 @@ The first release.
 - `Error` with a `hint()` for every refusal. No clock, I/O or floating-point arithmetic. MSRV 1.88
   for every feature.
 
+[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/hupe1980/flexibility/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/hupe1980/flexibility/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hupe1980/flexibility/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hupe1980/flexibility/compare/v0.2.0...v0.3.0

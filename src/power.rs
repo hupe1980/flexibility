@@ -593,7 +593,7 @@ fn parse_error(text: &str, fault: TextFault) -> Error {
     let shown = if fault == TextFault::TooLong {
         format!("{} bytes", text.len())
     } else {
-        text.to_owned()
+        crate::error::shown(text)
     };
     Error::ParsePower {
         text: shown,

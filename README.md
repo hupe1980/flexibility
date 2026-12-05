@@ -2,10 +2,11 @@
 
 [![CI](https://github.com/hupe1980/flexibility/actions/workflows/ci.yml/badge.svg)](https://github.com/hupe1980/flexibility/actions/workflows/ci.yml)
 [![Documentation](https://img.shields.io/badge/docs-hupe1980.github.io%2Fflexibility-0f6f5c)](https://hupe1980.github.io/flexibility/)
+[![PyPI](https://img.shields.io/pypi/v/flexibility)](https://pypi.org/project/flexibility/)
 [![MSRV 1.88](https://img.shields.io/badge/MSRV-1.88-informational)](https://github.com/hupe1980/flexibility/blob/main/Cargo.toml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#licence)
 
-**Grid flexibility as exact, replayable arithmetic, in Rust.** The limits a grid operator sets,
+**Grid flexibility as exact, replayable arithmetic, in Rust and Python.** The limits a grid operator sets,
 the plan an aggregator makes, the baseline both agree on, and the settlement of what was
 delivered: in whole watts, one sign convention, with a digest both sides recompute.
 
@@ -37,6 +38,39 @@ cargo add flexibility --features uftp,eebus,s2,openadr,csip,iec104,cls,metering
 
 Rust 1.88 or later, for every feature. The default build depends on [`jiff`](https://docs.rs/jiff)
 (time, with the zone database bundled) and `sha2`.
+
+### Python
+
+```sh
+pip install flexibility            # wheels for Linux, macOS, Windows; CPython 3.11+ and 3.14t
+pip install "flexibility[pandas]"  # or [polars], [numpy]
+```
+
+The same numbers, text and digests, typed, with frames out: the settlement below is the one of
+[Settle an order](#settle-an-order-and-prove-it), to the byte. OpenADR 3 and S2 documents go in
+as JSON and UFTP messages as XML; the other protocols are in the crate. See the
+[Python guide](https://hupe1980.github.io/flexibility/docs/python/).
+
+```python
+import flexibility as fx
+from flexibility import baseline
+
+day = fx.Grid.day("2026-12-01", "Europe/Berlin", isp_minutes=15)
+evening = day.window("17:00", "19:00")
+measured = fx.PowerSeries(
+    day, ["4.5 kW" if isp in range(69, 77) else "7 kW" for isp in day.numbers]
+)
+actual = measured.over(evening)
+settlement = fx.settle(
+    baseline.mbma(measured, evening, n=4, gap=1),
+    actual,
+    fx.DeviationSeries.filled(actual.grid, "-3 kW"),
+    measured_at=fx.MeasurementPoint.CONNECTION_POINT,
+)
+assert str(settlement.digest()) == (
+    "sha256:e8e9e0a9f0809e6998ea12a4ef314d8761c1e85478a958f1c51ef7cab1320574"
+)
+```
 
 ## A cap, a plan, and who set the limit
 

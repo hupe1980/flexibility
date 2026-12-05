@@ -39,7 +39,7 @@ pub enum Error {
     },
     /// Power text that is not an exact power with a unit.
     ParsePower {
-        /// The text, or its length if it was too long to keep.
+        /// The text with control characters escaped, or its length if it was too long to keep.
         text: String,
         /// Why.
         reason: &'static str,
@@ -213,12 +213,12 @@ pub enum Error {
     },
     /// Text that is not `sha256:` and 64 hex digits.
     ParseDigest {
-        /// The text, cut to 80 characters.
+        /// The text, cut to 80 characters, control characters escaped.
         text: String,
     },
     /// Text that is not a known method id.
     ParseMethod {
-        /// The text, cut to 80 characters.
+        /// The text, cut to 80 characters, control characters escaped.
         text: String,
     },
     /// ISPs outside a grid.
@@ -426,3 +426,19 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// Received `text` for an error message: cut to 80 characters, control characters escaped, so
+/// a message never carries a terminal escape or a line break it was sent.
+pub(crate) fn shown(text: &str) -> String {
+    text.chars()
+        .take(80)
+        .flat_map(|c| {
+            let escaped: Vec<char> = if c.is_control() {
+                c.escape_default().collect()
+            } else {
+                vec![c]
+            };
+            escaped
+        })
+        .collect()
+}

@@ -12,7 +12,8 @@ I/O, so the same inputs give the same bytes on every machine.
 
 New to the domain? The [glossary](@/docs/glossary.md) explains every term in a sentence or two.
 
-- **Start.** [Getting started](@/docs/getting-started.md) adds the crate and settles an order;
+- **Start.** [Getting started](@/docs/getting-started.md) adds the crate and settles an order,
+  [Python](@/docs/python.md) does the same with `pip install flexibility`;
   [Units and sign](@/docs/units-and-sign.md) and [Time and ISPs](@/docs/time-and-isps.md) are
   the two things every other page builds on.
 - **Shapes.** [Limits and envelopes](@/docs/limits-and-envelopes.md) for caps, guarantees and

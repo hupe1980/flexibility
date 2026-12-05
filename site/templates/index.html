@@ -6,7 +6,7 @@
   "@context": "https://schema.org",
   "@type": "WebSite",
   "name": "flexibility",
-  "alternateName": "flexibility — grid flexibility as exact arithmetic in Rust",
+  "alternateName": "flexibility — grid flexibility as exact arithmetic in Rust and Python",
   "url": {{ config.base_url | json_encode | safe }},
   "description": {{ config.description | json_encode | safe }},
   "inLanguage": {{ config.default_language | json_encode | safe }}
@@ -20,8 +20,8 @@
   "description": {{ config.description | json_encode | safe }},
   "url": {{ config.base_url | json_encode | safe }},
   "codeRepository": {{ config.extra.repository | json_encode | safe }},
-  "programmingLanguage": "Rust",
-  "runtimePlatform": "Rust 1.88+",
+  "programmingLanguage": ["Rust", "Python"],
+  "runtimePlatform": ["Rust 1.88+", "CPython 3.11+"],
   "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
   "isAccessibleForFree": true,
   "keywords": {{ config.extra.keywords | json_encode | safe }}
@@ -45,7 +45,7 @@
 {% block content %}
 <section class="hero">
   <div class="wrap">
-    <p class="eyebrow">Open-source Rust library · MIT OR Apache-2.0</p>
+    <p class="eyebrow">Open-source Rust library and Python package · MIT OR Apache-2.0</p>
     <h1>Grid flexibility as exact, replayable arithmetic.</h1>
     <p class="lede">
       The limits a grid operator sets, the plan an aggregator makes, the baseline both agree on,
@@ -59,6 +59,7 @@
     </p>
     <div class="install">
       <code>cargo add flexibility</code>
+      <code>pip install flexibility</code>
     </div>
     <ul class="facts" aria-label="At a glance">
       <li><strong>Integer watts</strong> no floating-point arithmetic</li>

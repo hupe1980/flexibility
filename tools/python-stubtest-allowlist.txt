@@ -1,0 +1,3 @@
+# PyO3 fills the reflected slot of every binary operator; the reflected forms return
+# NotImplemented, so the stub leaves them out and `int - Power` stays a type error.
+flexibility\._native\.(Power|Deviation|Energy)\.__rsub__

@@ -575,3 +575,23 @@ fn a_sub_second_instant_names_the_real_reason() {
         "{err}"
     );
 }
+
+/// Parse errors quoted the text received as it came: a terminal escape or a line break in a
+/// power, digest or method id reached the message (found by the Python package's SR-003 test).
+#[test]
+fn parse_errors_escape_control_characters() {
+    let messages = [
+        "4\n kW".parse::<Power>().unwrap_err().to_string(),
+        "sha256:\u{1b}[2J"
+            .parse::<flexibility::Digest>()
+            .unwrap_err()
+            .to_string(),
+        "mbma\r@1"
+            .parse::<baseline::MethodId>()
+            .unwrap_err()
+            .to_string(),
+    ];
+    for m in messages {
+        assert!(!m.chars().any(char::is_control), "{m:?}");
+    }
+}

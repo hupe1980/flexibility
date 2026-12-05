@@ -82,3 +82,18 @@ site-build:
 # 🔐 Recompute a digest outside Rust from a canonical text: `just digest settlement.json`
 digest file:
     scripts/digest.sh {{ file }}
+
+# 🐍 The Python package: clippy, build, ruff, mypy, stubtest, pytest, documented examples (needs uv)
+python:
+    tools/python-check.sh
+
+# 🐍 Build the sdist, rebuild a wheel from it and compare with one from the checkout (SR-006)
+python-dist:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="$PWD/target/python-dist"
+    rm -rf "$out" && mkdir -p "$out"
+    target/python/bin/maturin sdist -m python/Cargo.toml -o "$out/sdist"
+    uv build -q --wheel -o "$out/from-sdist" "$out"/sdist/*.tar.gz
+    uv build -q --wheel -o "$out/from-checkout" python
+    uv run -q --no-project python tools/python-dist-check.py "$out"/sdist/*.tar.gz "$out"/from-sdist/*.whl "$out"/from-checkout/*.whl

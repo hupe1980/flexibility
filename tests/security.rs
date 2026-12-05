@@ -931,7 +931,7 @@ mod relative_shapes {
     }
 }
 
-/// relative-shapes/SR-006: uftp 0.3, optional; CI tests every feature on the MSRV.
+/// relative-shapes/SR-006: uftp 0.4, optional; CI tests every feature on the MSRV.
 #[test]
 fn sr_005_006_uftp_is_pinned_and_tested_on_the_msrv() {
     let manifest = include_str!("../Cargo.toml");
@@ -940,7 +940,7 @@ fn sr_005_006_uftp_is_pinned_and_tested_on_the_msrv() {
         .find(|l| l.starts_with("uftp = {"))
         .unwrap();
     assert!(
-        line.contains("version = \"0.3\"") && line.contains("optional = true"),
+        line.contains("version = \"0.4\"") && line.contains("optional = true"),
         "{line}"
     );
     let ci = include_str!("../.github/workflows/ci.yml");
@@ -2660,21 +2660,18 @@ mod openadr_1_1 {
         ));
     }
 
-    /// openadr-1-1/SR-005: a 3.0 programme (`payloadDescriptors`) gives no unit; refused.
+    /// openadr-1-1/SR-005: a 3.0 programme (`payloadDescriptors`) gives no unit: `openadr` 0.14
+    /// refuses it when read, naming the 1.1.0 keys, so no cap is read with a guessed unit.
     #[test]
     fn sr_020_005_no_unit_from_a_3_0_programme() {
-        let old: Program = serde_json::from_str(
+        let old = serde_json::from_str::<Program>(
             r#"{"id": "p1", "programName": "p", "createdDateTime": "2026-03-01T00:00:00Z",
                 "modificationDateTime": "2026-03-01T00:00:00Z",
                 "payloadDescriptors": [{"payloadType": "IMPORT_CAPACITY_LIMIT", "units": "KW"}]}"#,
         )
-        .unwrap();
-        let cap = r#"{"type": "IMPORT_CAPACITY_LIMIT", "values": [5]}"#;
-        let bare = event(r#"{"payloadType": "PRICE"}"#, cap, HOUR);
-        assert!(matches!(
-            limits(&bare, Some(&old)),
-            Err(Error::Unrepresentable { field: "units", .. })
-        ));
+        .unwrap_err()
+        .to_string();
+        assert!(old.contains("eventPayloadDescriptors"), "{old}");
     }
 
     /// openadr-1-1/SR-006: one `openadr`, the 1.1.0 line, reachable as `flexibility::openadr::wire`.
@@ -2684,8 +2681,8 @@ mod openadr_1_1 {
         assert!(
             manifest
                 .lines()
-                .any(|l| l.starts_with(r#"openadr = { version = "0.13""#)),
-            "openadr is not on the 0.13 (OpenADR 3 1.1.0) line"
+                .any(|l| l.starts_with(r#"openadr = { version = "0.14""#)),
+            "openadr is not on the 0.14 (OpenADR 3 1.1.0) line"
         );
         let lock = include_str!("../Cargo.lock");
         assert_eq!(lock.matches("name = \"openadr\"").count(), 1);

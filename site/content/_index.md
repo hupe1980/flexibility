@@ -83,6 +83,10 @@ q = "Does it talk to devices or the network?"
 a = "No. It is pure arithmetic: no clock, file, network or environment. Protocol crates parse and send messages; flexibility turns their values into limits, schedules and settlements and back, so an integration gets the same numbers in a test, a replay and production."
 
 [[extra.faq]]
+q = "Can I use it from Python?"
+a = "Yes: pip install flexibility. The Python package is the same crate, typed, with the same numbers, canonical text and digests, pandas and Polars frames out, and OpenADR 3, S2 and UFTP messages in. Wheels cover Linux, macOS and Windows for CPython 3.11 and later, and free-threaded 3.14."
+
+[[extra.faq]]
 q = "Which markets and rules does it follow?"
 a = "Settlement follows UFTP 3.1 § 2.6 exactly, and the crate reproduces the specification's own table. Signs follow UFTP § 4.2.1 (consumption positive). It models the German § 14a EnWG minimum, records the measurement point the EU network code on demand response asks for, and maps the protocols listed above."
 +++

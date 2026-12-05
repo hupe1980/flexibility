@@ -6,7 +6,7 @@
 base_url = "https://hupe1980.github.io/flexibility"
 title = "flexibility"
 # Under ~155 characters: a search result truncates the rest.
-description = "Grid flexibility as exact arithmetic in Rust: limits and envelopes, versioned baselines, UFTP-exact settlement, and UFTP, EEBUS, S2, OpenADR converters."
+description = "Grid flexibility as exact arithmetic in Rust and Python: limits, versioned baselines, UFTP-exact settlement, with UFTP, EEBUS, S2 and OpenADR."
 default_language = "en"
 
 compile_sass = true
@@ -34,9 +34,10 @@ theme = "ayu-dark"
 repository = "https://github.com/hupe1980/flexibility"
 crate = "https://crates.io/crates/flexibility"
 api_docs = "https://docs.rs/flexibility"
+pypi = "https://pypi.org/project/flexibility/"
 uftp_crate = "https://hupe1980.github.io/uftp/"
 spec = "https://github.com/shapeshifter/shapeshifter-specification"
-keywords = "grid flexibility, demand response, baseline, flexibility settlement, UFTP, Shapeshifter, EEBUS, S2, OpenADR, CSIP-AUS, IEEE 2030.5, IEC 60870-5-104, CLS, § 14a EnWG, DSO, aggregator, congestion management, Rust"
+keywords = "grid flexibility, demand response, baseline, flexibility settlement, UFTP, Shapeshifter, EEBUS, S2, OpenADR, CSIP-AUS, IEEE 2030.5, IEC 60870-5-104, CLS, § 14a EnWG, DSO, aggregator, congestion management, Rust, Python, pandas"
 og_image = "og.png"
 og_image_width = "1200"
 og_image_height = "630"

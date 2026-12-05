@@ -1,6 +1,6 @@
 +++
 title = "UFTP"
-description = "UFTP 3.1 (Shapeshifter) in Rust: FlexRequests as deviation envelopes, orders as deviations, FlexOrderSettlement items, and checking a received one."
+description = "UFTP 3.1 (Shapeshifter) in Rust and Python: FlexRequests as deviation envelopes, orders as deviations, FlexOrderSettlement items, and checking a received one."
 weight = 90
 
 [extra]
@@ -16,7 +16,7 @@ The `uftp` feature maps all four to this crate's shapes using the
 [`uftp`](https://hupe1980.github.io/uftp/) crate, re-exported as `flexibility::uftp::wire`.
 
 ```toml
-flexibility = { version = "0.5", features = ["uftp"] }
+flexibility = { version = "0.6", features = ["uftp"] }
 ```
 
 The default build does not depend on `uftp`; the [protocols overview](@/docs/protocols.md) has
@@ -115,3 +115,8 @@ for d in uftp::check(&wrong, FlexSign::AsOrdered)? {
 
 The full program is `examples/check_a_settlement.rs`:
 `cargo run --features uftp --example check_a_settlement`.
+
+## From Python
+
+`flexibility.uftp` reads the same messages from their XML: `request`, `offer`, `ordered`,
+`check` and `compare`, with the sign named. See [Python](@/docs/python.md#protocols).

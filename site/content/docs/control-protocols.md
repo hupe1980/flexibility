@@ -13,7 +13,7 @@ point, a smart-meter gateway's **CLS.EEDI** control box, and an Australian utili
 envelope that names who set every bound.
 
 ```toml
-flexibility = { version = "0.5", features = ["iec104", "cls", "csip"] }
+flexibility = { version = "0.6", features = ["iec104", "cls", "csip"] }
 ```
 
 The [protocols overview](@/docs/protocols.md) has the rules all converters share.

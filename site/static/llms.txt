@@ -1,0 +1,35 @@
+# flexibility
+
+> Grid flexibility as exact, replayable arithmetic, in Rust (`cargo add flexibility`) and Python (`pip install flexibility`): the limits a grid operator sets, the plan an aggregator makes, the baseline both agree on, and the settlement of what was delivered, in whole watts with consumption positive, and a canonical receipt both sides hash to the same sha256 digest. Settlement follows UFTP 3.1 § 2.6 exactly. Pure: no clock, I/O or floating point. MIT OR Apache-2.0.
+
+## Start
+
+- [Getting started](https://hupe1980.github.io/flexibility/docs/getting-started/): add the crate, run the examples, settle an order
+- [Python](https://hupe1980.github.io/flexibility/docs/python/): the package, values, grids, limits, baselines, settlement, frames, protocols
+- [Design](https://hupe1980.github.io/flexibility/docs/design/): what the crate guarantees and why
+
+## Concepts
+
+- [Units and sign](https://hupe1980.github.io/flexibility/docs/units-and-sign/): whole watts, consumption positive, named rounding
+- [Time and ISPs](https://hupe1980.github.io/flexibility/docs/time-and-isps/): grids of settlement periods, DST days with 92 or 100 quarter hours
+- [Limits and envelopes](https://hupe1980.github.io/flexibility/docs/limits-and-envelopes/): caps with provenance, schedules, explain, § 14a guarantees
+- [Storage and pools](https://hupe1980.github.io/flexibility/docs/storage-and-pools/): energy envelopes for batteries and cars, pools, split checks
+- [Baselines](https://hupe1980.github.io/flexibility/docs/baselines/): dprognosis@1, schedule@1, mbma@1, xofy@1 and their method cards
+- [Settlement](https://hupe1980.github.io/flexibility/docs/settlement/): delivered flexibility and deficiency per ISP, canonical text, digest, diff
+- [Verifying a settlement](https://hupe1980.github.io/flexibility/docs/verifying-a-settlement/): recompute a digest outside Rust, find the first disagreement
+- [Accuracy](https://hupe1980.github.io/flexibility/docs/accuracy/): bias, RMSE and relative RMSE of a method on non-event days
+
+## Protocols
+
+- [Protocols](https://hupe1980.github.io/flexibility/docs/protocols/): how each protocol maps to limits and settlements
+- [UFTP](https://hupe1980.github.io/flexibility/docs/uftp/): UFTP 3.1 (Shapeshifter) requests, offers, orders and settlement items
+- [S2 and OpenADR](https://hupe1980.github.io/flexibility/docs/s2-and-openadr/): S2 PEBC and PPBC, OpenADR 3 capacity limits and usage reports
+- [EEBUS and metering](https://hupe1980.github.io/flexibility/docs/eebus-and-metering/): LPC and LPP limits, the § 14a minimum, Lastgang
+- [IEC 104, CLS and CSIP-AUS](https://hupe1980.github.io/flexibility/docs/control-protocols/): set points, control-box limits, operating envelopes
+
+## Optional
+
+- [Glossary](https://hupe1980.github.io/flexibility/docs/glossary/): ISP, DSO, aggregator, baseline, deficiency, envelope, rebound
+- [API reference](https://docs.rs/flexibility): the Rust API on docs.rs
+- [PyPI](https://pypi.org/project/flexibility/): the Python package
+- [Source](https://github.com/hupe1980/flexibility)

@@ -130,20 +130,16 @@ fn the_programme_supplies_the_unit_the_event_leaves_out() {
 }
 
 #[test]
-fn a_programme_in_3_0_form_gives_no_unit() {
-    // 1.1.0 renamed `payloadDescriptors` to `eventPayloadDescriptors`; the old key is ignored,
-    // so the cap is refused for want of a unit rather than read with a guessed one.
-    let old: wire::model::Program = serde_json::from_str(&format!(
+fn a_programme_in_3_0_form_is_refused_when_read() {
+    // 1.1.0 renamed `payloadDescriptors` to `eventPayloadDescriptors`; `openadr` 0.14 refuses
+    // the old key naming the new ones, so a 3.0 programme never reaches `limits` without units.
+    let old = serde_json::from_str::<wire::model::Program>(&format!(
         r#"{{"id": "p1", "programName": "depot", "createdDateTime": "2026-03-01T00:00:00Z",
             "modificationDateTime": "2026-03-01T00:00:00Z", "payloadDescriptors": [{KW_IMPORT}]}}"#
     ))
-    .unwrap();
-    let bare = event(r#"{"payloadType": "PRICE"}"#, TWO_CAPS);
-    let err = openadr::limits(&bare.content, Some(&old), day(), day().from(), &vtn()).unwrap_err();
-    assert!(
-        matches!(err, Error::Unrepresentable { field: "units", .. }),
-        "{err}"
-    );
+    .unwrap_err()
+    .to_string();
+    assert!(old.contains("eventPayloadDescriptors"), "{old}");
 }
 
 // ── Payload labels (OpenADR 3 1.1.0) ────────────────────────────────────────
