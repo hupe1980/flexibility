@@ -29,7 +29,7 @@ link = "@/docs/uftp.md"
 
 [[extra.protocols]]
 name = "EEBUS"
-what = "LPC and LPP power limits, active and failsafe"
+what = "LPC and LPP power limits and failsafes, both ways"
 link = "@/docs/eebus-and-metering.md"
 
 [[extra.protocols]]
@@ -73,6 +73,10 @@ a = "The power a site would have drawn without the activation. Delivered flexibi
 [[extra.faq]]
 q = "How do two parties prove they settled the same thing?"
 a = "Every baseline and settlement has a canonical JSON text (RFC 8785) and a sha256: digest. Both sides compute it from their own inputs and compare one hash; if they differ, Settlement::diff names the first quarter hour, field or input where they part."
+
+[[extra.faq]]
+q = "How do I check a § 14a EEBUS limit against a heat pump's plan?"
+a = "Read the LPC write with eebus::limit as a consumption cap, apply it to an envelope that holds the § 14a minimum from metering::guarantee, and check the plan with Schedule::check: every violation names the quarter hour and who set the bound. Plan the failsafe as a cap too, and eebus::write_failsafe gives the values the Energy Guard writes."
 
 [[extra.faq]]
 q = "Why no floating point?"

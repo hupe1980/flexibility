@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use common::{at, day, dso};
 use flexibility::eebus::ScaledNumber;
-use flexibility::eebus::{self, Direction, LimitWrite};
+use flexibility::eebus::{self, Direction, Failsafe, LimitWrite};
 use flexibility::jiff::Timestamp;
 use flexibility::{Envelope, Error, Guarantee, Limit, Power, Rounding, Window, kw, w};
 use proptest::prelude::*;
@@ -157,24 +157,19 @@ fn a_failsafe_below_the_guarantee_is_refused() {
     let site = Envelope::unbounded(g)
         .guarantee(&Guarantee::consumption(all, kw!(4.2), rule).unwrap())
         .unwrap();
-    let fallback = Window::new(at(17, 0), at(19, 0)).unwrap();
-    let ok = eebus::failsafe(
-        Direction::Consumption,
-        4_200,
-        fallback,
-        Rounding::Exact,
-        dso(),
-    )
-    .unwrap();
-    assert!(site.apply(&ok).is_ok());
-    let low = eebus::failsafe(
-        Direction::Consumption,
-        3_000,
-        fallback,
-        Rounding::Exact,
-        dso(),
-    )
-    .unwrap();
+    let read = |watts| {
+        let f = Failsafe::new(watts, TWO_HOURS);
+        eebus::failsafe(
+            Direction::Consumption,
+            &f,
+            at(17, 0),
+            Rounding::Exact,
+            dso(),
+        )
+        .unwrap()
+    };
+    assert!(site.apply(&read(4_200)).is_ok());
+    let low = read(3_000);
     assert!(matches!(site.apply(&low), Err(Error::GuaranteeBreached(_))));
 }
 
@@ -307,8 +302,8 @@ fn an_acknowledged_fraction_reads_as_the_rounding_names() {
     let lpp = read(Direction::Production, ack, Rounding::TowardZero).unwrap();
     assert_eq!(lpp.bounds().min(), Some(w!(-4200)));
     // A failsafe follows the same rules.
-    let fallback = Window::new(at(17, 0), at(19, 0)).unwrap();
-    let failsafe = |r| eebus::failsafe(Direction::Consumption, ack, fallback, r, dso());
+    let fallback = Failsafe::new(ack, TWO_HOURS);
+    let failsafe = |r| eebus::failsafe(Direction::Consumption, &fallback, at(17, 0), r, dso());
     assert_eq!(
         failsafe(Rounding::TowardZero).unwrap().bounds().max(),
         Some(w!(4200))
@@ -402,5 +397,154 @@ proptest! {
             read(direction, value, Rounding::Exact).is_ok(),
             magnitude * 1_000_000 == value_uw
         );
+    }
+}
+
+// 022: the failsafe as one value (eebus 0.17).
+
+fn cap_over(direction: Direction, magnitude: i64, from: Timestamp, until: Timestamp) -> Limit {
+    let window = Window::new(from, until).unwrap();
+    match direction {
+        Direction::Consumption => {
+            Limit::consumption_cap(window, Power::from_watts(magnitude), dso())
+        }
+        Direction::Production => {
+            Limit::feed_in_cap(window, Power::from_watts(magnitude), dso()).unwrap()
+        }
+    }
+}
+
+#[test]
+fn a_failsafe_is_the_cap_for_its_least_duration() {
+    let f = Failsafe::new(4_200, TWO_HOURS);
+    let lpc = eebus::failsafe(
+        Direction::Consumption,
+        &f,
+        at(16, 0),
+        Rounding::Exact,
+        dso(),
+    )
+    .unwrap();
+    assert_eq!(lpc.bounds().max(), Some(kw!(4.2)));
+    assert_eq!(lpc.window(), Window::new(at(16, 0), at(18, 0)).unwrap());
+    let lpp =
+        eebus::failsafe(Direction::Production, &f, at(16, 0), Rounding::Exact, dso()).unwrap();
+    assert_eq!(lpp.bounds().min(), Some(kw!(-4.2)));
+    assert_eq!(lpp.bounds().max(), None);
+}
+
+#[test]
+fn a_planned_cap_states_its_failsafe() {
+    let lpc = cap_over(Direction::Consumption, 4_200, at(16, 0), at(18, 0));
+    let (direction, f) = eebus::write_failsafe(&lpc).unwrap();
+    assert_eq!(direction, Direction::Consumption);
+    assert_eq!(f, Failsafe::new(4_200, TWO_HOURS));
+    assert_eq!(f.to_string(), "4200 W for at least 7200 s");
+
+    let lpp = cap_over(Direction::Production, 3_000, at(8, 0), at(12, 0));
+    let (direction, f) = eebus::write_failsafe(&lpp).unwrap();
+    assert_eq!(direction, Direction::Production);
+    assert_eq!(f, Failsafe::new(3_000, 2 * TWO_HOURS));
+}
+
+#[test]
+fn a_failsafe_outside_two_to_24_hours_is_refused() {
+    let second = Duration::from_secs(1);
+    let day_long = Duration::from_secs(86_400);
+    for ok in [TWO_HOURS, day_long] {
+        let f = Failsafe::new(4_200, ok);
+        assert!(
+            eebus::failsafe(Direction::Consumption, &f, at(0, 0), Rounding::Exact, dso()).is_ok()
+        );
+    }
+    for bad in [Duration::from_secs(7_199), day_long + second] {
+        let f = Failsafe::new(4_200, bad);
+        let err = eebus::failsafe(Direction::Consumption, &f, at(0, 0), Rounding::Exact, dso())
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("failsafe duration minimum"),
+            "{err}"
+        );
+    }
+    // Stating one: never clamped.
+    let short = cap_over(Direction::Consumption, 4_200, at(16, 0), at(17, 0));
+    let err = eebus::write_failsafe(&short).unwrap_err();
+    assert!(err.to_string().contains("2 to 24 hours"), "{err}");
+    let long = cap_over(
+        Direction::Consumption,
+        4_200,
+        at(0, 0),
+        at(0, 0) + flexibility::jiff::SignedDuration::from_hours(25),
+    );
+    assert!(eebus::write_failsafe(&long).is_err());
+}
+
+#[test]
+fn a_failsafe_refuses_what_a_limit_write_refuses() {
+    let w = Window::new(at(16, 0), at(18, 0)).unwrap();
+    let two_sided = Limit::new(
+        w,
+        flexibility::Bounds::new(Some(kw!(-1)), Some(kw!(4))).unwrap(),
+        dso(),
+    );
+    let below_zero = Limit::consumption_cap(w, kw!(-1), dso());
+    for limit in [two_sided, below_zero] {
+        assert_eq!(
+            eebus::write_failsafe(&limit).unwrap_err().to_string(),
+            eebus::write(&limit, at(16, 0)).unwrap_err().to_string()
+        );
+    }
+    // A full stop is a failsafe, in both directions.
+    for direction in [Direction::Consumption, Direction::Production] {
+        let stop = cap_over(direction, 0, at(16, 0), at(18, 0));
+        assert_eq!(
+            eebus::write_failsafe(&stop).unwrap().1.limit,
+            Failsafe::new(0, TWO_HOURS).limit
+        );
+    }
+    // A negative or absent limit read from a device is refused.
+    let negative = Failsafe::new(-1, TWO_HOURS);
+    assert!(
+        eebus::failsafe(
+            Direction::Consumption,
+            &negative,
+            at(0, 0),
+            Rounding::Exact,
+            dso()
+        )
+        .is_err()
+    );
+    let absent = Failsafe {
+        limit: ScaledNumber::default(),
+        duration_minimum: TWO_HOURS,
+    };
+    assert!(
+        eebus::failsafe(
+            Direction::Consumption,
+            &absent,
+            at(0, 0),
+            Rounding::Exact,
+            dso()
+        )
+        .is_err()
+    );
+}
+
+proptest! {
+    #[test]
+    fn a_stated_failsafe_reads_back_as_the_limit(
+        watts in 0_i64..10_000_000,
+        production in any::<bool>(),
+        start in 0_i64..86_400,
+        seconds in 7_200_i64..=86_400,
+    ) {
+        let direction = if production { Direction::Production } else { Direction::Consumption };
+        let from = at(0, 0) + flexibility::jiff::SignedDuration::from_secs(start);
+        let until = from + flexibility::jiff::SignedDuration::from_secs(seconds);
+        let limit = cap_over(direction, watts, from, until);
+        let (d, f) = eebus::write_failsafe(&limit).unwrap();
+        prop_assert_eq!(d, direction);
+        let back = eebus::failsafe(d, &f, from, Rounding::Exact, dso()).unwrap();
+        prop_assert_eq!(back, limit);
     }
 }

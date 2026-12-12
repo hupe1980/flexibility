@@ -1,6 +1,6 @@
 //! A site energy manager behind a § 14a control box: the heat pump's minimum comes from
-//! `metering`, the grid operator's limit arrives as an EEBUS LPC write, and the evening's
-//! Lastgang becomes actual power. Run with
+//! `metering`, the grid operator's limit arrives as an EEBUS LPC write, the failsafe is planned
+//! as a cap that keeps the minimum, and the evening's Lastgang becomes actual power. Run with
 //! `cargo run --features eebus,metering --example control_box`.
 
 use std::time::Duration;
@@ -9,7 +9,7 @@ use flexibility::eebus::{self, Direction, LimitWrite};
 use flexibility::jiff::civil::{date, time};
 use flexibility::jiff::tz::TimeZone;
 use flexibility::metering::{self, wire};
-use flexibility::{Envelope, Grid, IspDuration, Provenance, Rounding, Schedule, Series, kw};
+use flexibility::{Envelope, Grid, IspDuration, Limit, Provenance, Rounding, Schedule, Series, kw};
 use wire::grid::para14a::{
     Anlage, Para14aConfig, SteuVeFallgruppe, mindestleistung_direktansteuerung,
     steuerbare_verbrauchseinrichtungen,
@@ -42,7 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         received,
         day.end(),
         Rounding::Exact,
-        dso.clone(),
+        dso,
     )?
     .ok_or("deactivated")?;
     let site = Envelope::unbounded(day.clone())
@@ -65,18 +65,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         site.explain(violations[0].label.isp()).ok_or("no ISP")?
     );
 
-    // The failsafe the box would fall back to must keep the minimum too.
+    // The failsafe: planned as a cap, checked against the minimum before the guard states it
+    // (`EnergyGuardActor::require_failsafe`). 4.2 kW would break the § 14a minimum.
     let fallback = day.window(time(17, 0, 0, 0), time(19, 0, 0, 0))?;
-    let failsafe = eebus::failsafe(
-        Direction::Consumption,
-        4_200,
-        fallback,
-        Rounding::Exact,
-        dso,
-    )?;
-    if let Err(e) = site.apply(&failsafe) {
-        println!("failsafe refused: {e}");
-    }
+    let ems = Provenance::new("ems.local", "failsafe-1", received);
+    let too_low = Limit::consumption_cap(fallback, kw!(4.2), ems.clone());
+    assert!(site.apply(&too_low).is_err());
+    let planned = Limit::consumption_cap(fallback, guarantee.power(), ems.clone());
+    site.apply(&planned)?;
+    let (direction, failsafe) = eebus::write_failsafe(&planned)?;
+    println!("failsafe: {failsafe}");
+
+    // The box loses its guard at 17:00: it is held to that cap for at least two hours.
+    let held = eebus::failsafe(direction, &failsafe, received, Rounding::Exact, ems)?;
+    assert_eq!(held, planned);
 
     // After the event: the Lastgang of 17:00–18:00 as average power, for settlement.
     let hour = day.slice(69..=72)?;

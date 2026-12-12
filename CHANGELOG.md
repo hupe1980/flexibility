@@ -6,6 +6,22 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-13
+
+### Added
+
+- `eebus::write_failsafe(&limit)`: the `(Direction, Failsafe)` an Energy Guard states with
+  `require_failsafe`, the cap's magnitude and its window's length as the least duration. A
+  window outside 2 to 24 hours is refused, not clamped. `eebus::Failsafe` is re-exported.
+
+### Changed
+
+- **Breaking:** `eebus` 0.17 (re-exported as `eebus::wire`), whose Energy Guard owns the
+  failsafe values.
+- **Breaking:** `eebus::failsafe(direction, &failsafe, since, rounding, provenance)` reads a
+  `Failsafe` as the cap from `since` for its least duration; it took a value and your window.
+  A least duration outside 2 to 24 hours is refused.
+
 ## [0.6.0] - 2026-12-05
 
 ### Added
@@ -132,7 +148,8 @@ The first release.
 - `Error` with a `hint()` for every refusal. No clock, I/O or floating-point arithmetic. MSRV 1.88
   for every feature.
 
-[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/hupe1980/flexibility/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/hupe1980/flexibility/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/hupe1980/flexibility/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hupe1980/flexibility/compare/v0.3.0...v0.4.0

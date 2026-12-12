@@ -1,6 +1,6 @@
 +++
 title = "EEBUS and metering"
-description = "EEBUS LPC and LPP limits to and from power caps, and the § 14a minimum and Lastgang energy from German metering, in exact watts."
+description = "EEBUS LPC and LPP limits and failsafes to and from power caps, the § 14a minimum and Lastgang energy from German metering, in exact watts."
 weight = 95
 
 [extra]
@@ -13,7 +13,7 @@ EEBUS, and the **meter data** that settles what happened. Two features bring the
 crate's shapes.
 
 ```toml
-flexibility = { version = "0.6", features = ["eebus", "metering"] }
+flexibility = { version = "0.7", features = ["eebus", "metering"] }
 ```
 
 ## EEBUS limits (`eebus`)
@@ -40,20 +40,30 @@ A device may acknowledge a fraction of a watt (`4200.5` W), and is then bound by
 rounding: `Rounding::Exact` refuses it, `Rounding::TowardZero` gives 4 200 W, the stricter cap for
 LPC and LPP alike, and `HalfAwayFromZero` the nearest watt. A negative value is always refused.
 
-`eebus::failsafe(direction, value, window, rounding, provenance)` is the failsafe limit as a cap over the
-window you expect the fallback to last. Apply it to an envelope with the § 14a guarantee and a
-failsafe below the minimum is refused:
-
-```text
-failsafe refused: ISP 69 (17:00–17:15 +01:00): bound 4.2 kW (dso.example lpc-2026-12-01-17) breaks the guarantee of 8.001 kW (bnetza.de BK6-22-300 Anlage 1 Ziff. 4.5)
-```
-
 `eebus::write(&limit, at)` goes the other way: the LPC or LPP write for a limit, with the
 duration left at `at`. `eebus::write_open(&limit, at)` leaves the duration out, so the device
 holds the limit until it is released (`LimitWrite::deactivated()`) or replaced: a reduction
 "until further notice". EEBUS carries one cap, so both refuse a band (both bounds), a
 consumption cap below zero, or a limit not in force at `at`. What both sides can carry
 round-trips.
+
+### The failsafe
+
+The failsafe is what a device falls back to when it loses its Energy Guard: a limit and the
+least time it stays there, 2 to 24 hours (LPC/LPP-021, -022). The `eebus` crate holds both as
+one `Failsafe`. Plan it as a cap, check it against the § 14a minimum, then hand it to the guard:
+
+```rust
+let planned = Limit::consumption_cap(fallback, guarantee.power(), ems);
+site.apply(&planned)?; // refused if it breaks the § 14a minimum
+let (direction, failsafe) = eebus::write_failsafe(&planned)?;
+// failsafe: 8001 W for at least 7200 s → EnergyGuardActor::require_failsafe
+```
+
+`eebus::failsafe(direction, &failsafe, since, rounding, provenance)` reads it back: the cap from
+`since`, when the device entered failsafe, for the least duration. That is all the device
+guarantees, so the window ends there. A duration outside 2 to 24 hours is refused both ways,
+never clamped.
 
 ## The § 14a minimum (`metering`)
 

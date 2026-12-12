@@ -7,6 +7,11 @@
 //! the caller passes the instant. A write without a duration stands until it is released or
 //! replaced; [`write_open`] sends one, and [`limit`] reads it until the caller's horizon.
 //!
+//! The failsafe is one value, the `eebus` crate's [`Failsafe`]: a limit and the least time the
+//! device holds it, 2 to 24 hours [LPC/LPP-021, -022]. [`write_failsafe`] states a planned cap as
+//! one; [`failsafe`](fn@failsafe) reads one back as the cap from the instant the device entered
+//! failsafe.
+//!
 //! A device may acknowledge a fraction of a watt (4 200.5 W). The readers take a [`Rounding`]:
 //! [`Rounding::Exact`] refuses it, [`Rounding::TowardZero`] takes the whole watts below the
 //! magnitude, which is the stricter cap for LPC and LPP alike.
@@ -45,7 +50,8 @@ use crate::{Error, Limit, Power, Provenance, Rounding, Window};
 /// The `eebus` crate this feature maps to.
 pub use ::eebus as wire;
 pub use ::eebus::model::{IntoScaled, ScaledNumber};
-pub use ::eebus::usecases::limitation::{Direction, LimitWrite};
+use ::eebus::usecases::limitation::InvalidFailsafe;
+pub use ::eebus::usecases::limitation::{Direction, Failsafe, LimitWrite};
 
 const PROTOCOL: &str = "EEBUS";
 
@@ -133,22 +139,73 @@ pub fn limit(
     .map(Some)
 }
 
-/// The failsafe limit (LPC's or LPP's failsafe active power limit) as a limit over `window`:
-/// the time the caller expects the device to fall back to it, such as the failsafe duration
-/// after the heartbeat stops. The value is anything `eebus` reads as one ([`IntoScaled`]):
-/// whole watts, a [`ScaledNumber`] as written, or an `f64` kept to three decimals; it is
-/// rounded as for [`limit`].
+/// The cap a device in failsafe is held to [LPC/LPP-021, -022]: from `since`, the instant it
+/// entered failsafe, for the failsafe's least duration. The device may stay longer, until an
+/// Energy Guard returns; past the least duration nothing is guaranteed, so the window ends
+/// there. The limit is rounded as for [`limit`].
 ///
 /// # Errors
-/// [`Error::Unrepresentable`] as for [`limit`].
+/// [`Error::Unrepresentable`] for a least duration outside 2 to 24 hours, an end outside the
+/// time range, and what [`limit`] refuses of a value.
 pub fn failsafe(
     direction: Direction,
-    value: impl IntoScaled,
-    window: Window,
+    failsafe: &Failsafe,
+    since: Timestamp,
     rounding: Rounding,
     provenance: Provenance,
 ) -> Result<Limit, Error> {
-    cap(direction, value.into_scaled(), window, rounding, provenance)
+    checked(failsafe)?;
+    let least = failsafe.duration_minimum;
+    let until = SignedDuration::try_from(least)
+        .ok()
+        .and_then(|d| since.checked_add(d).ok())
+        .ok_or_else(|| {
+            refuse(
+                "failsafe duration minimum",
+                &format!("{least:?}"),
+                "ends outside the representable time range",
+            )
+        })?;
+    cap(
+        direction,
+        failsafe.limit,
+        Window::new(since, until)?,
+        rounding,
+        provenance,
+    )
+}
+
+/// The failsafe an Energy Guard states for `limit` (with `require_failsafe`): the magnitude of
+/// its one cap, and its window's length as the least duration. Read back from the window's
+/// start with [`failsafe`](fn@failsafe), it is `limit` again.
+///
+/// # Errors
+/// [`Error::Unrepresentable`] for the bounds [`write`](fn@write) refuses, and a window shorter
+/// than 2 or longer than 24 hours [LPC/LPP-022]; neither is clamped.
+pub fn write_failsafe(limit: &Limit) -> Result<(Direction, Failsafe), Error> {
+    let (direction, magnitude) = magnitude(limit)?;
+    let window = limit.window();
+    let least = Duration::try_from(window.until().duration_since(window.from()))
+        .map_err(|_| refuse("failsafe duration minimum", &window, "is negative"))?;
+    let failsafe = Failsafe::new(magnitude, least);
+    checked(&failsafe)?;
+    Ok((direction, failsafe))
+}
+
+/// The library's own range check [LPC/LPP-021, -022], as this crate's error.
+fn checked(failsafe: &Failsafe) -> Result<(), Error> {
+    failsafe.check().map_err(|e| match e {
+        InvalidFailsafe::DurationMinimum(d) => refuse(
+            "failsafe duration minimum",
+            &format!("{d:?}"),
+            "lies outside 2 to 24 hours",
+        ),
+        _ => refuse(
+            "limit",
+            &failsafe.limit,
+            "is not a finite number of watts at or above zero",
+        ),
+    })
 }
 
 /// The LPC or LPP write that carries `limit` at instant `at`: active, its magnitude in watts,
@@ -188,6 +245,11 @@ fn carried(limit: &Limit, at: Timestamp) -> Result<(Direction, i64), Error> {
             "is not in force at the instant given; an EEBUS duration starts when it is written",
         ));
     }
+    magnitude(limit)
+}
+
+/// The use case and magnitude of `limit`'s one cap, or why EEBUS cannot carry it.
+fn magnitude(limit: &Limit) -> Result<(Direction, i64), Error> {
     let bounds = limit.bounds();
     match (bounds.min(), bounds.max()) {
         (None, Some(max)) if max >= Power::ZERO => Ok((Direction::Consumption, max.watts())),

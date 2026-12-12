@@ -22,7 +22,7 @@ sha2 = { version = "0.11", default-features = false }
 # The UFTP converter (`--features uftp`): requests, offers, orders and settlements.
 uftp = { version = "0.4", default-features = false, optional = true }
 # The EEBUS converter (`--features eebus`): LPC and LPP limits, active and failsafe.
-eebus = { version = "0.16", default-features = false, optional = true }
+eebus = { version = "0.17", default-features = false, optional = true }
 # The metering converter (`--features metering`): the § 14a minimum and Lastgang energy.
 metering = { version = "0.29", default-features = false, optional = true }
 # The S2 converter (`--features s2`): PEBC power envelopes and PPBC power sequences.
@@ -88,4 +88,4 @@ members = ["python"]
 
 # The crate and the Python package share one version.
 [workspace.package]
-version = "0.6.0"
+version = "0.7.0"

@@ -176,8 +176,9 @@ or dims a § 14a consumer (FNN Steuerbox). CLS.EEDI is how a grid backend talks 
 
 ### Failsafe
 
-The limit a device falls back to when it loses its connection to whoever controls it (EEBUS,
-CLS.EEDI).
+The limit a device falls back to when it loses its connection to whoever controls it, and in
+EEBUS the least time it stays there (2 to 24 hours). Used by EEBUS LPC/LPP and
+CLS.EEDI.
 
 ### NC DR
 
@@ -190,6 +191,11 @@ settles and that baselines consider rebound.
 
 The USEF Flex Trading Protocol, maintained by LF Energy as Shapeshifter: how a DSO requests,
 orders and settles flexibility with an aggregator. See [UFTP](@/docs/uftp.md).
+
+### Energy Guard
+
+The EEBUS role that sets a device's LPC or LPP limits and failsafe: a control box or an energy
+manager. The device it controls is the Controllable System.
 
 ### EEBUS LPC and LPP
 

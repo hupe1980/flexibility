@@ -2702,3 +2702,123 @@ mod openadr_1_1 {
         );
     }
 }
+
+// --- 022 eebus-failsafe ---------------------------------------------------------------------------
+
+#[cfg(feature = "eebus")]
+mod eebus_failsafe {
+    use super::*;
+    use flexibility::Rounding;
+    use flexibility::eebus::{self, Direction, Failsafe};
+    use flexibility::jiff::{SignedDuration, Timestamp};
+    use std::time::Duration;
+
+    const TWO_HOURS: Duration = Duration::from_secs(7_200);
+
+    fn read(direction: Direction, f: &Failsafe, since: Timestamp) -> Result<Limit, Error> {
+        eebus::failsafe(direction, f, since, Rounding::Exact, dso())
+    }
+
+    fn duration_refused(e: &Error) -> bool {
+        matches!(
+            e,
+            Error::Unrepresentable {
+                protocol: "EEBUS",
+                field: "failsafe duration minimum",
+                ..
+            }
+        )
+    }
+
+    /// eebus-failsafe/SR-001: LPC reads as a consumption cap, LPP as a feed-in cap, over exactly
+    /// the least duration; a duration outside 2–24 h or a negative limit is refused.
+    #[test]
+    fn sr_022_001_a_failsafe_reads_with_its_sign_over_its_least_duration() {
+        let f = Failsafe::new(4_200, TWO_HOURS);
+        let lpc = read(Direction::Consumption, &f, at(16, 0)).unwrap();
+        assert_eq!(lpc.bounds().max(), Some(w(4_200)));
+        assert_eq!(lpc.window(), win(16, 0, 18, 0));
+        let lpp = read(Direction::Production, &f, at(16, 0)).unwrap();
+        assert_eq!(lpp.bounds().min(), Some(w(-4_200)));
+        assert_eq!(lpp.window(), win(16, 0, 18, 0));
+        let second = Duration::from_secs(1);
+        for bad in [
+            Duration::from_secs(7_199),
+            Duration::from_secs(86_400) + second,
+        ] {
+            let e = read(Direction::Consumption, &Failsafe::new(4_200, bad), at(0, 0)).unwrap_err();
+            assert!(duration_refused(&e), "{e}");
+        }
+        assert!(
+            read(
+                Direction::Consumption,
+                &Failsafe::new(-1, TWO_HOURS),
+                at(0, 0)
+            )
+            .is_err()
+        );
+    }
+
+    /// eebus-failsafe/SR-002: stating a failsafe refuses the bounds a write refuses and a window
+    /// outside 2–24 h; neither is clamped.
+    #[test]
+    fn sr_022_002_a_failsafe_is_refused_never_clamped() {
+        let evening = win(16, 0, 18, 0);
+        let band = Limit::new(
+            evening,
+            flexibility::Bounds::new(Some(w(-1)), Some(w(1))).unwrap(),
+            dso(),
+        );
+        for limit in [band, Limit::consumption_cap(evening, w(-1), dso())] {
+            assert!(matches!(
+                eebus::write_failsafe(&limit),
+                Err(Error::Unrepresentable { field: "limit", .. })
+            ));
+        }
+        for window in [
+            win(16, 0, 17, 0),
+            Window::new(at(0, 0), at(0, 0) + SignedDuration::from_hours(25)).unwrap(),
+        ] {
+            let e = eebus::write_failsafe(&Limit::consumption_cap(window, w(4_200), dso()))
+                .unwrap_err();
+            assert!(duration_refused(&e), "{e}");
+        }
+        let feed_in = Limit::feed_in_cap(win(8, 0, 12, 0), w(3_000), dso()).unwrap();
+        assert_eq!(
+            eebus::write_failsafe(&feed_in).unwrap(),
+            (Direction::Production, Failsafe::new(3_000, 2 * TWO_HOURS))
+        );
+    }
+
+    /// eebus-failsafe/SR-003: an end beyond the time range is an error, never a wrapped window.
+    #[test]
+    fn sr_022_003_a_failsafe_end_beyond_the_range_is_refused() {
+        let late = Timestamp::MAX - SignedDuration::from_hours(1);
+        let e = read(
+            Direction::Consumption,
+            &Failsafe::new(4_200, TWO_HOURS),
+            late,
+        )
+        .unwrap_err();
+        assert!(duration_refused(&e), "{e}");
+    }
+
+    /// eebus-failsafe/SR-004: eebus on the 0.17 line, optional, without default features; one copy.
+    #[test]
+    fn sr_022_004_eebus_is_pinned_to_0_17() {
+        let manifest = include_str!("../Cargo.toml");
+        assert!(
+            manifest
+                .lines()
+                .any(|l| l.starts_with(r#"eebus = { version = "0.17""#)
+                    && l.contains("default-features = false")
+                    && l.contains("optional = true"))
+        );
+        assert_eq!(
+            include_str!("../Cargo.lock")
+                .matches("name = \"eebus\"")
+                .count(),
+            1
+        );
+    }
+}
