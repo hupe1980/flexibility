@@ -202,6 +202,11 @@ manager. The device it controls is the Controllable System.
 EEBUS use cases for limiting a device's power consumption (LPC) and production (LPP), with a
 failsafe when the connection is lost.
 
+### Nominal maximum, contractual maximum
+
+The most a device can draw or feed in by its nameplate (EEBUS LPC/LPP-041), or, for an energy
+manager, what the customer's contract allows (LPC/LPP-042). Read as the connection's bounds.
+
 ### S2
 
 EN 50491-12-2: how an energy manager (CEM) and a device describe and control flexibility. PEBC

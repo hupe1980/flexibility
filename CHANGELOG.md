@@ -6,6 +6,20 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-13
+
+### Added
+
+- `eebus::nominal_max(direction, nominal, rounding)`: a device's nominal or an energy manager's
+  contractual maximum (LPC/LPP-041, -042) as the connection's `Bounds`, LPC as a maximum and LPP
+  as a negative minimum. `eebus::NominalMax` is re-exported.
+
+### Changed
+
+- **Breaking:** `eebus` 0.18 (re-exported as `eebus::wire`). The converters are unchanged; in
+  `eebus::wire`, `ship::Data::payload` is a `codec::RawJson` and `model::to_json_value` /
+  `from_json_value` are gone.
+
 ## [0.7.0] - 2026-12-13
 
 ### Added
@@ -148,7 +162,8 @@ The first release.
 - `Error` with a `hint()` for every refusal. No clock, I/O or floating-point arithmetic. MSRV 1.88
   for every feature.
 
-[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/hupe1980/flexibility/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hupe1980/flexibility/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/hupe1980/flexibility/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/hupe1980/flexibility/compare/v0.4.0...v0.5.0

@@ -12,6 +12,9 @@
 //! one; [`failsafe`](fn@failsafe) reads one back as the cap from the instant the device entered
 //! failsafe.
 //!
+//! [`nominal_max`] reads the most a device can draw or feed in [LPC/LPP-041], or what an energy
+//! manager's contract allows [LPC/LPP-042], as the connection's [`Bounds`].
+//!
 //! A device may acknowledge a fraction of a watt (4 200.5 W). The readers take a [`Rounding`]:
 //! [`Rounding::Exact`] refuses it, [`Rounding::TowardZero`] takes the whole watts below the
 //! magnitude, which is the stricter cap for LPC and LPP alike.
@@ -45,13 +48,13 @@ use std::time::Duration;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::power::{DecimalFault, decimal_watts};
-use crate::{Error, Limit, Power, Provenance, Rounding, Window};
+use crate::{Bounds, Error, Limit, Power, Provenance, Rounding, Window};
 
 /// The `eebus` crate this feature maps to.
 pub use ::eebus as wire;
 pub use ::eebus::model::{IntoScaled, ScaledNumber};
 use ::eebus::usecases::limitation::InvalidFailsafe;
-pub use ::eebus::usecases::limitation::{Direction, Failsafe, LimitWrite};
+pub use ::eebus::usecases::limitation::{Direction, Failsafe, LimitWrite, NominalMax};
 
 const PROTOCOL: &str = "EEBUS";
 
@@ -64,22 +67,19 @@ fn refuse(field: &'static str, value: &impl ToString, reason: &'static str) -> E
     }
 }
 
-/// The magnitude in whole watts, rounded as named; a negative or absent value is refused.
-fn watts(value: ScaledNumber, rounding: Rounding) -> Result<Power, Error> {
+/// The magnitude in whole watts, rounded as named; a negative or absent value is refused,
+/// naming `field`.
+fn watts(field: &'static str, value: ScaledNumber, rounding: Rounding) -> Result<Power, Error> {
     let Some(number) = value.number.map(|n| i128::from(n.get())) else {
-        return Err(refuse("limit", &value, "has no number"));
+        return Err(refuse(field, &value, "has no number"));
     };
     if number < 0 {
-        return Err(refuse(
-            "limit",
-            &value,
-            "is negative; a limit is a magnitude",
-        ));
+        return Err(refuse(field, &value, "is negative; it is a magnitude"));
     }
     let scale = value.scale.map_or(0, |s| i32::from(s.get()));
     decimal_watts(number, scale, rounding).map_err(|fault| match fault {
-        DecimalFault::Fraction => refuse("limit", &value, "is not a whole number of watts"),
-        DecimalFault::Range => refuse("limit", &value, "is outside the range of watts"),
+        DecimalFault::Fraction => refuse(field, &value, "is not a whole number of watts"),
+        DecimalFault::Range => refuse(field, &value, "is outside the range of watts"),
     })
 }
 
@@ -90,7 +90,7 @@ fn cap(
     rounding: Rounding,
     provenance: Provenance,
 ) -> Result<Limit, Error> {
-    let p = watts(value, rounding)?;
+    let p = watts("limit", value, rounding)?;
     match direction {
         Direction::Consumption => Ok(Limit::consumption_cap(window, p, provenance)),
         Direction::Production => Limit::feed_in_cap(window, p, provenance),
@@ -206,6 +206,25 @@ fn checked(failsafe: &Failsafe) -> Result<(), Error> {
             "is not a finite number of watts at or above zero",
         ),
     })
+}
+
+/// The connection's bounds from a nominal maximum: an appliance's own [LPC/LPP-041] or an
+/// energy manager's contractual one [LPC/LPP-042]; both read alike. LPC gives at most +W, LPP
+/// at least −W; the other side stays open. Rounded as for [`limit`].
+///
+/// # Errors
+/// [`Error::Unrepresentable`] naming the `nominal max`: a negative or absent value, a fraction
+/// of a watt under [`Rounding::Exact`], a value beyond the range of watts.
+pub fn nominal_max(
+    direction: Direction,
+    nominal: NominalMax,
+    rounding: Rounding,
+) -> Result<Bounds, Error> {
+    let p = watts("nominal max", nominal.scaled(), rounding)?;
+    match direction {
+        Direction::Consumption => Ok(Bounds::at_most(p)),
+        Direction::Production => p.checked_neg().map(Bounds::at_least),
+    }
 }
 
 /// The LPC or LPP write that carries `limit` at instant `at`: active, its magnitude in watts,

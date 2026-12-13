@@ -400,7 +400,7 @@ proptest! {
     }
 }
 
-// 022: the failsafe as one value (eebus 0.17).
+// 022: the failsafe as one value.
 
 fn cap_over(direction: Direction, magnitude: i64, from: Timestamp, until: Timestamp) -> Limit {
     let window = Window::new(from, until).unwrap();
@@ -546,5 +546,134 @@ proptest! {
         prop_assert_eq!(d, direction);
         let back = eebus::failsafe(d, &f, from, Rounding::Exact, dso()).unwrap();
         prop_assert_eq!(back, limit);
+    }
+}
+
+// 023: the connection's nominal maximum.
+
+use flexibility::Bounds;
+use flexibility::eebus::NominalMax;
+
+fn nominal(direction: Direction, max: NominalMax, rounding: Rounding) -> Result<Bounds, Error> {
+    eebus::nominal_max(direction, max, rounding)
+}
+
+#[test]
+fn a_contractual_maximum_bounds_the_connection_in_one_sign() {
+    let lpc = nominal(
+        Direction::Consumption,
+        NominalMax::contractual(30_000),
+        Rounding::Exact,
+    )
+    .unwrap();
+    assert_eq!(lpc, Bounds::at_most(kw!(30)));
+    let lpp = nominal(
+        Direction::Production,
+        NominalMax::contractual(10_000),
+        Rounding::Exact,
+    )
+    .unwrap();
+    assert_eq!(lpp, Bounds::at_least(kw!(-10)));
+    // Both directions of one site make its two-sided bounds.
+    let site = Bounds::new(lpp.min(), lpc.max()).unwrap();
+    assert!(site.contains(kw!(-10)) && site.contains(kw!(30)));
+    assert!(!site.contains(w!(-10_001)) && !site.contains(w!(30_001)));
+}
+
+#[test]
+fn a_device_maximum_reads_as_a_contractual_one() {
+    for direction in [Direction::Consumption, Direction::Production] {
+        assert_eq!(
+            nominal(direction, NominalMax::device(11_000), Rounding::Exact).unwrap(),
+            nominal(direction, NominalMax::contractual(11_000), Rounding::Exact).unwrap(),
+        );
+    }
+}
+
+#[test]
+fn a_zero_maximum_closes_its_side() {
+    let none_drawn = nominal(
+        Direction::Consumption,
+        NominalMax::device(0),
+        Rounding::Exact,
+    );
+    assert_eq!(none_drawn.unwrap(), Bounds::at_most(Power::ZERO));
+    let none_fed = nominal(
+        Direction::Production,
+        NominalMax::device(0),
+        Rounding::Exact,
+    );
+    assert_eq!(none_fed.unwrap(), Bounds::at_least(Power::ZERO));
+}
+
+#[test]
+fn a_fractional_maximum_reads_as_the_rounding_names() {
+    let half = NominalMax::Contractual(ScaledNumber::new(42_005, -1));
+    for direction in [Direction::Consumption, Direction::Production] {
+        let err = nominal(direction, half, Rounding::Exact).unwrap_err();
+        assert!(err.to_string().contains("4200.5"), "{err}");
+    }
+    let lpc = nominal(Direction::Consumption, half, Rounding::TowardZero).unwrap();
+    assert_eq!(lpc, Bounds::at_most(w!(4200)));
+    let lpp = nominal(Direction::Production, half, Rounding::TowardZero).unwrap();
+    assert_eq!(lpp, Bounds::at_least(w!(-4200)));
+}
+
+#[test]
+fn a_negative_or_absent_maximum_is_refused() {
+    let absent = ScaledNumber {
+        number: None,
+        ..ScaledNumber::whole(0)
+    };
+    for value in [ScaledNumber::whole(-1), absent] {
+        let err = nominal(
+            Direction::Consumption,
+            NominalMax::Contractual(value),
+            Rounding::TowardZero,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::Unrepresentable {
+                    protocol: "EEBUS",
+                    field: "nominal max",
+                    ..
+                }
+            ),
+            "{err}"
+        );
+    }
+}
+
+#[test]
+fn a_maximum_beyond_the_range_of_watts_is_refused() {
+    let huge = NominalMax::Contractual(ScaledNumber::new(i64::MAX, 10));
+    for direction in [Direction::Consumption, Direction::Production] {
+        let err = nominal(direction, huge, Rounding::TowardZero).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::Unrepresentable {
+                    field: "nominal max",
+                    ..
+                }
+            ),
+            "{err}"
+        );
+    }
+}
+
+proptest! {
+    // SC-002: the bounds hold the signed magnitude, nothing beyond it, and leave the other side open.
+    #[test]
+    fn a_nominal_maximum_bounds_one_side(watts in 0i64..=10_000_000_000, lpp: bool) {
+        let direction = if lpp { Direction::Production } else { Direction::Consumption };
+        let bounds = nominal(direction, NominalMax::contractual(watts), Rounding::Exact).unwrap();
+        let edge = Power::from_watts(if lpp { -watts } else { watts });
+        let beyond = Power::from_watts(if lpp { -watts - 1 } else { watts + 1 });
+        prop_assert!(bounds.contains(edge));
+        prop_assert!(!bounds.contains(beyond));
+        prop_assert_eq!(if lpp { bounds.max() } else { bounds.min() }, None);
     }
 }

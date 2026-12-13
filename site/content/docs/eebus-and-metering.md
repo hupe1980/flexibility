@@ -1,19 +1,19 @@
 +++
 title = "EEBUS and metering"
-description = "EEBUS LPC and LPP limits and failsafes to and from power caps, the § 14a minimum and Lastgang energy from German metering, in exact watts."
+description = "EEBUS LPC and LPP limits, failsafes and nominal maximum as exact power bounds; the § 14a minimum and Lastgang energy from German metering."
 weight = 95
 
 [extra]
 group = "Protocols"
 +++
 
-A German site under § 14a EnWG has three numbers from three places: the **minimum** it must
-always be allowed to draw (computed from its devices), the **limit** the control box writes over
-EEBUS, and the **meter data** that settles what happened. Two features bring them into this
-crate's shapes.
+A German site under § 14a EnWG has four numbers: the **maximum** its connection allows and the
+**limit** the control box writes, both over EEBUS; the **minimum** it must always be allowed to
+draw, computed from its devices; and the **meter data** that settles what happened. Two features
+bring them into this crate's shapes.
 
 ```toml
-flexibility = { version = "0.7", features = ["eebus", "metering"] }
+flexibility = { version = "0.8", features = ["eebus", "metering"] }
 ```
 
 ## EEBUS limits (`eebus`)
@@ -64,6 +64,23 @@ let (direction, failsafe) = eebus::write_failsafe(&planned)?;
 `since`, when the device entered failsafe, for the least duration. That is all the device
 guarantees, so the window ends there. A duration outside 2 to 24 hours is refused both ways,
 never clamped.
+
+### The connection's maximum
+
+Every Controllable System states the most it can draw or feed in: an appliance its nameplate
+(LPC/LPP-041), an energy manager what the contract allows (LPC/LPP-042). `eebus::nominal_max`
+reads either as bounds in one sign, LPC as a maximum and LPP as a negative minimum:
+
+```rust
+use flexibility::eebus::NominalMax;
+
+let drawn = eebus::nominal_max(Direction::Consumption, NominalMax::contractual(30_000), Rounding::Exact)?;
+let fed = eebus::nominal_max(Direction::Production, NominalMax::contractual(10_000), Rounding::Exact)?;
+let connection = Bounds::new(fed.min(), drawn.max())?; // -10 kW to 30 kW
+```
+
+Apply it to an envelope as a limit over the day, and every explanation names the contract when
+it is the binding bound. Rounding and refusals are those of `eebus::limit`.
 
 ## The § 14a minimum (`metering`)
 

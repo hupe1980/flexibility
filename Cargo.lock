@@ -225,9 +225,9 @@ dependencies = [
 
 [[package]]
 name = "eebus"
-version = "0.17.0"
+version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1728e454151b35ea295332adecced1f64a19cb732dad900b6abe05e5d86630ef"
+checksum = "c5feeea86156e5836cab7318307118f418a0ccfdee8ec24077d88a43a77e0973"
 dependencies = [
  "serde",
  "serde_json",
@@ -258,7 +258,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "flexibility"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "cls-eedi",
  "eebus",
@@ -276,7 +276,7 @@ dependencies = [
 
 [[package]]
 name = "flexibility-python"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flexibility",
  "pyo3",

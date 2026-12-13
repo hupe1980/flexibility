@@ -29,7 +29,7 @@ link = "@/docs/uftp.md"
 
 [[extra.protocols]]
 name = "EEBUS"
-what = "LPC and LPP power limits and failsafes, both ways"
+what = "LPC and LPP power limits and failsafes, both ways; the connection's maximum"
 link = "@/docs/eebus-and-metering.md"
 
 [[extra.protocols]]
@@ -77,6 +77,10 @@ a = "Every baseline and settlement has a canonical JSON text (RFC 8785) and a sh
 [[extra.faq]]
 q = "How do I check a § 14a EEBUS limit against a heat pump's plan?"
 a = "Read the LPC write with eebus::limit as a consumption cap, apply it to an envelope that holds the § 14a minimum from metering::guarantee, and check the plan with Schedule::check: every violation names the quarter hour and who set the bound. Plan the failsafe as a cap too, and eebus::write_failsafe gives the values the Energy Guard writes."
+
+[[extra.faq]]
+q = "How do I bound a site by its contractual connection power over EEBUS?"
+a = "Read the contractual (or nameplate) maximum with eebus::nominal_max for LPC and for LPP: consumption becomes a maximum, feed-in a negative minimum. Bounds::new joins them, and applied to an envelope as a limit, every explanation names the contract when it binds."
 
 [[extra.faq]]
 q = "Why no floating point?"

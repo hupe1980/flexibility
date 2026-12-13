@@ -2803,14 +2803,96 @@ mod eebus_failsafe {
         assert!(duration_refused(&e), "{e}");
     }
 
-    /// eebus-failsafe/SR-004: eebus on the 0.17 line, optional, without default features; one copy.
+    /// eebus-failsafe/SR-004: eebus optional, without default features; one copy. The version
+    /// line is pinned by `eebus_nominal_max::sr_023_003`.
     #[test]
-    fn sr_022_004_eebus_is_pinned_to_0_17() {
+    fn sr_022_004_eebus_is_pinned() {
+        let manifest = include_str!("../Cargo.toml");
+        assert!(manifest.lines().any(|l| l.starts_with("eebus = {")
+            && l.contains("default-features = false")
+            && l.contains("optional = true")));
+        assert_eq!(
+            include_str!("../Cargo.lock")
+                .matches("name = \"eebus\"")
+                .count(),
+            1
+        );
+    }
+}
+
+#[cfg(feature = "eebus")]
+mod eebus_nominal_max {
+    use super::*;
+    use flexibility::eebus::{self, Direction, NominalMax, ScaledNumber};
+    use flexibility::{Bounds, Rounding};
+
+    /// eebus-nominal-max/SR-001: LPC reads as at most +W, LPP as at least -W, the other side
+    /// open, for device and contractual maxima alike.
+    #[test]
+    fn sr_023_001_a_nominal_maximum_bounds_its_side_with_its_sign() {
+        for max in [NominalMax::contractual(30_000), NominalMax::device(30_000)] {
+            let lpc = eebus::nominal_max(Direction::Consumption, max, Rounding::Exact).unwrap();
+            assert_eq!(lpc, Bounds::at_most(w(30_000)));
+            let lpp = eebus::nominal_max(Direction::Production, max, Rounding::Exact).unwrap();
+            assert_eq!(lpp, Bounds::at_least(w(-30_000)));
+            assert!(!lpp.contains(w(-30_001)) && !lpc.contains(w(30_001)));
+            assert_eq!((lpc.min(), lpp.max()), (None, None));
+        }
+    }
+
+    /// eebus-nominal-max/SR-002: a negative, absent or (exactly read) fractional value is
+    /// refused naming the nominal maximum; toward zero takes the whole watts below it.
+    #[test]
+    fn sr_023_002_a_nominal_maximum_is_never_loosened() {
+        let absent = ScaledNumber {
+            number: None,
+            ..ScaledNumber::whole(0)
+        };
+        let half = ScaledNumber::new(42_005, -1);
+        for (value, rounding) in [
+            (ScaledNumber::whole(-1), Rounding::TowardZero),
+            (absent, Rounding::TowardZero),
+            (half, Rounding::Exact),
+        ] {
+            for direction in [Direction::Consumption, Direction::Production] {
+                let e = eebus::nominal_max(direction, NominalMax::Contractual(value), rounding)
+                    .unwrap_err();
+                assert!(
+                    matches!(
+                        e,
+                        Error::Unrepresentable {
+                            protocol: "EEBUS",
+                            field: "nominal max",
+                            ..
+                        }
+                    ),
+                    "{e}"
+                );
+            }
+        }
+        let lpc = eebus::nominal_max(
+            Direction::Consumption,
+            NominalMax::Contractual(half),
+            Rounding::TowardZero,
+        );
+        assert_eq!(lpc.unwrap(), Bounds::at_most(w(4_200)));
+        let lpp = eebus::nominal_max(
+            Direction::Production,
+            NominalMax::Contractual(half),
+            Rounding::TowardZero,
+        );
+        assert_eq!(lpp.unwrap(), Bounds::at_least(w(-4_200)));
+    }
+
+    /// eebus-nominal-max/SR-003: eebus on the 0.18 line, optional, without default features;
+    /// one copy.
+    #[test]
+    fn sr_023_003_eebus_is_pinned_to_0_18() {
         let manifest = include_str!("../Cargo.toml");
         assert!(
             manifest
                 .lines()
-                .any(|l| l.starts_with(r#"eebus = { version = "0.17""#)
+                .any(|l| l.starts_with(r#"eebus = { version = "0.18""#)
                     && l.contains("default-features = false")
                     && l.contains("optional = true"))
         );

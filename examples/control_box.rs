@@ -1,15 +1,17 @@
-//! A site energy manager behind a § 14a control box: the heat pump's minimum comes from
-//! `metering`, the grid operator's limit arrives as an EEBUS LPC write, the failsafe is planned
-//! as a cap that keeps the minimum, and the evening's Lastgang becomes actual power. Run with
+//! A site energy manager behind a § 14a control box: the connection's contractual maximum over
+//! EEBUS, the heat pump's minimum from `metering`, the grid operator's LPC limit, a failsafe
+//! that keeps the minimum, and the evening's Lastgang as actual power. Run with
 //! `cargo run --features eebus,metering --example control_box`.
 
 use std::time::Duration;
 
-use flexibility::eebus::{self, Direction, LimitWrite};
+use flexibility::eebus::{self, Direction, LimitWrite, NominalMax};
 use flexibility::jiff::civil::{date, time};
 use flexibility::jiff::tz::TimeZone;
 use flexibility::metering::{self, wire};
-use flexibility::{Envelope, Grid, IspDuration, Limit, Provenance, Rounding, Schedule, Series, kw};
+use flexibility::{
+    Bounds, Envelope, Grid, IspDuration, Limit, Provenance, Rounding, Schedule, Series, kw,
+};
 use wire::grid::para14a::{
     Anlage, Para14aConfig, SteuVeFallgruppe, mindestleistung_direktansteuerung,
     steuerbare_verbrauchseinrichtungen,
@@ -45,7 +47,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         dso,
     )?
     .ok_or("deactivated")?;
+    // The connection: 30 kW drawn and 10 kW fed in, as the contract allows [LPC/LPP-042].
+    let drawn = eebus::nominal_max(
+        Direction::Consumption,
+        NominalMax::contractual(30_000),
+        Rounding::Exact,
+    )?;
+    let fed = eebus::nominal_max(
+        Direction::Production,
+        NominalMax::contractual(10_000),
+        Rounding::Exact,
+    )?;
+    let connection = Bounds::new(fed.min(), drawn.max())?;
+    assert_eq!(connection, Bounds::new(Some(kw!(-10)), Some(kw!(30)))?);
+    println!("connection: {connection}");
+    let contract = Provenance::new("ems.local", "contractual-nominal-max", received);
     let site = Envelope::unbounded(day.clone())
+        .apply(&Limit::new(whole_day, connection, contract))?
         .guarantee(&guarantee)?
         .apply(&cap)?;
 

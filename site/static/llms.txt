@@ -24,7 +24,7 @@
 - [Protocols](https://hupe1980.github.io/flexibility/docs/protocols/): how each protocol maps to limits and settlements
 - [UFTP](https://hupe1980.github.io/flexibility/docs/uftp/): UFTP 3.1 (Shapeshifter) requests, offers, orders and settlement items
 - [S2 and OpenADR](https://hupe1980.github.io/flexibility/docs/s2-and-openadr/): S2 PEBC and PPBC, OpenADR 3 capacity limits and usage reports
-- [EEBUS and metering](https://hupe1980.github.io/flexibility/docs/eebus-and-metering/): LPC and LPP limits and failsafes, the § 14a minimum, Lastgang
+- [EEBUS and metering](https://hupe1980.github.io/flexibility/docs/eebus-and-metering/): LPC and LPP limits and failsafes, the connection's nominal maximum, the § 14a minimum, Lastgang
 - [IEC 104, CLS and CSIP-AUS](https://hupe1980.github.io/flexibility/docs/control-protocols/): set points, control-box limits, operating envelopes
 
 ## Optional

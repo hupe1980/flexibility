@@ -157,7 +157,7 @@ assert_eq!(
 | Feature | Protocol | What it maps |
 |---|---|---|
 | `uftp` | UFTP 3.1 (Shapeshifter) | FlexRequest → deviation envelope; offers and orders; the `FlexOrderSettlement` item; checking a received settlement |
-| `eebus` | EEBUS LPC, LPP | active and failsafe power limits, timed or open-ended, both ways |
+| `eebus` | EEBUS LPC, LPP | active and failsafe power limits, both ways; nominal maximum as connection bounds |
 | `s2` | S2 (EN 50491-12-2) | PEBC power envelopes both ways; PPBC power sequences as schedules |
 | `openadr` | OpenADR 3 (1.1.0) | import and export capacity limits, both ways; usage reports as power |
 | `csip` | CSIP-AUS (IEEE 2030.5) | dynamic operating envelopes at the connection point |
@@ -190,7 +190,7 @@ Each asserts its own results.
 | `cargo run --example charge_by_seven` | an EV's departure energy, a pool and a split |
 | `cargo run --example offer_from_a_pool` | three batteries: steady headroom, a split that holds, an offer that leaves an ISP out |
 | `cargo run --features uftp --example check_a_settlement` | a FlexOrder to a settlement item `uftp` accepts |
-| `cargo run --features eebus,metering --example control_box` | a § 14a control box: minimum, LPC limit, failsafe, Lastgang |
+| `cargo run --features eebus,metering --example control_box` | a § 14a control box: connection, minimum, LPC limit, failsafe, Lastgang |
 | `cargo run --features openadr,s2 --example curtail_pv` | a VTN's export cap sent to a PV inverter over S2 |
 
 ## Licence
