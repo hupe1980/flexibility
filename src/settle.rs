@@ -30,7 +30,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 
 use crate::baseline::{self, Baseline, MethodId};
 use crate::canon::{self, Digest, Json, Value};
@@ -137,6 +137,36 @@ impl DeviceId {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+/// Evidence checked against one receipt. An absent check means no evidence was supplied.
+/// These checks do not authenticate the parties or prove the origin of the measurements.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InputChecks {
+    /// Actual power series reconstructed from the rows matches the recorded digest.
+    pub actual: bool,
+    /// Ordered deviation series reconstructed from the rows matches the recorded digest.
+    pub ordered: bool,
+    /// The local baseline agrees in method, grid, values and digest.
+    pub baseline: Option<bool>,
+    /// The receipt matches the independently supplied digest.
+    pub receipt: Option<bool>,
+}
+
+impl Line {
+    // Canonical key order. Share this list between validation and writing to avoid
+    // building a tree of seven owned values per interval on either path.
+    fn fields(&self) -> [(&'static str, i64); 7] {
+        [
+            ("actual", self.actual.watts()),
+            ("baseline", self.baseline.watts()),
+            ("deficiency", self.deficiency.watts()),
+            ("delivered", self.delivered.watts()),
+            ("deviation", self.deviation.watts()),
+            ("isp", i64::from(self.isp.isp())),
+            ("ordered", self.ordered.watts()),
+        ]
     }
 }
 
@@ -300,7 +330,12 @@ fn build(
         grid: grid.clone(),
         canonical_grid: canon::grid(grid),
     };
-    settlement.value().exact()?;
+    for line in &settlement.lines {
+        for (field, value) in line.fields() {
+            Value::int(value).check(field)?;
+        }
+    }
+    settlement.totals().exact()?;
     Ok(settlement)
 }
 
@@ -573,13 +608,43 @@ impl Settlement {
     /// The `canon@1` text: what both parties hash.
     #[must_use]
     pub fn canonical(&self) -> String {
-        self.value().text()
+        let mut out = String::with_capacity(512 + self.lines.len() * 112);
+        let mut inputs = self.inputs.clone();
+        inputs.push(("baseline", self.baseline));
+        let _ = write!(
+            out,
+            r#"{{"grid":{},"inputs":{},"lines":["#,
+            self.canonical_grid.text(),
+            baseline::inputs(&inputs).text()
+        );
+        for (i, line) in self.lines.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push('{');
+            for (j, (field, value)) in line.fields().into_iter().enumerate() {
+                if j > 0 {
+                    out.push(',');
+                }
+                let _ = write!(out, r#""{field}":{value}"#);
+            }
+            out.push('}');
+        }
+        let _ = write!(
+            out,
+            r#"],"measured_at":{},"method":"{}","profile":"{}","totals":{}}}"#,
+            self.measured_at.canonical_value().text(),
+            self.method,
+            SETTLEMENT_PROFILE,
+            self.totals().text()
+        );
+        out
     }
 
     /// The SHA-256 of [`canonical`](Settlement::canonical).
     #[must_use]
     pub fn digest(&self) -> Digest {
-        self.value().digest()
+        Digest::of(self.canonical().as_bytes())
     }
 
     /// The first thing `theirs` disagrees on: the method, then the ISPs, then the first
@@ -634,39 +699,48 @@ impl Settlement {
         None
     }
 
-    fn value(&self) -> Value {
-        let mut inputs = self.inputs.clone();
-        inputs.push(("baseline", self.baseline));
-        let lines = self
-            .lines
-            .iter()
-            .map(|l| {
-                Value::obj([
-                    ("actual", Value::int(l.actual.watts())),
-                    ("baseline", Value::int(l.baseline.watts())),
-                    ("deficiency", Value::int(l.deficiency.watts())),
-                    ("delivered", Value::int(l.delivered.watts())),
-                    ("deviation", Value::int(l.deviation.watts())),
-                    ("isp", Value::int(l.isp.isp())),
-                    ("ordered", Value::int(l.ordered.watts())),
-                ])
-            })
-            .collect();
+    fn totals(&self) -> Value {
         Value::obj([
-            ("grid", self.canonical_grid.clone()),
-            ("inputs", baseline::inputs(&inputs)),
-            ("lines", Value::Arr(lines)),
-            ("measured_at", self.measured_at.canonical_value()),
-            ("method", Value::str(self.method)),
-            ("profile", Value::str(SETTLEMENT_PROFILE)),
-            (
-                "totals",
-                Value::obj([
-                    ("deficiency_ws", Value::int(self.deficiency.watt_seconds())),
-                    ("delivered_ws", Value::int(self.delivered.watt_seconds())),
-                ]),
-            ),
+            ("deficiency_ws", Value::int(self.deficiency.watt_seconds())),
+            ("delivered_ws", Value::int(self.delivered.watt_seconds())),
         ])
+    }
+
+    /// Check the commitments in a received receipt, optionally with a local baseline
+    /// and a separately provided digest. For full replay, compute the baseline from
+    /// your own source data, call [`settle`] with local readings and orders, then
+    /// compare the result using [`Self::diff`].
+    ///
+    /// # Errors
+    /// Returns an error if a series cannot be reconstructed or encoded exactly.
+    pub fn check_inputs(
+        &self,
+        local: Option<&Baseline>,
+        expected: Option<Digest>,
+    ) -> Result<InputChecks, Error> {
+        let actual = Series::new(
+            self.grid.clone(),
+            self.lines.iter().map(|l| l.actual).collect(),
+        )?;
+        let ordered = Series::new(
+            self.grid.clone(),
+            self.lines.iter().map(|l| l.ordered).collect(),
+        )?;
+        Ok(InputChecks {
+            actual: canon::power_input(&actual)? == self.inputs[0].1,
+            ordered: canon::deviation_input(&ordered)? == self.inputs[1].1,
+            baseline: local.map(|b| {
+                b.method() == self.method
+                    && canon::grid(b.series().grid()) == self.canonical_grid
+                    && b.series()
+                        .values()
+                        .iter()
+                        .copied()
+                        .eq(self.lines.iter().map(|l| l.baseline))
+                    && b.digest() == self.baseline
+            }),
+            receipt: expected.map(|d| d == self.digest()),
+        })
     }
 }
 

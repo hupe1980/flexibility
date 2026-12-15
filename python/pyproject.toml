@@ -7,7 +7,7 @@ name = "flexibility"
 # From python/Cargo.toml: the version and the readme. A static readme would resolve to the
 # crate's README.md when a wheel is built from the sdist.
 dynamic = ["version", "readme"]
-description = "Grid flexibility as exact, replayable arithmetic: limits, baselines, UFTP-exact settlement with verifiable receipts, and UFTP, OpenADR 3 and S2 messages"
+description = "Check grid limits, calculate demand response baselines and audit flexibility settlements in Python with a Rust engine."
 requires-python = ">=3.11"
 license = "MIT OR Apache-2.0"
 # Copies of the repository's files (`just python` checks they are identical).
@@ -26,6 +26,9 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = []
+
+[project.scripts]
+flexibility = "flexibility.cli:main"
 
 [project.optional-dependencies]
 numpy = ["numpy>=1.26"]

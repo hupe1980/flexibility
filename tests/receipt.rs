@@ -156,3 +156,78 @@ fn untrusted_input_is_bounded() {
     assert!(!msg.contains('\n') && msg.len() < 200, "{msg}");
     let _ = Power::ZERO;
 }
+
+#[test]
+fn check_inputs_separates_commitments_from_source_evidence() {
+    let local = evening(kw!(4.5));
+    let raw = local.canonical();
+    let expected = local.digest();
+    let checks = read(&raw)
+        .unwrap()
+        .check_inputs(None, Some(expected))
+        .unwrap();
+    assert!(checks.actual && checks.ordered);
+    assert_eq!(checks.baseline, None);
+    assert_eq!(checks.receipt, Some(true));
+    for (field, digest) in local
+        .inputs()
+        .iter()
+        .copied()
+        .chain([("baseline", local.baseline())])
+    {
+        let changed = raw.replace(&digest.to_string(), &Digest::of(b"substitute").to_string());
+        let received = read(&changed).unwrap();
+        let checks = received.check_inputs(None, Some(expected)).unwrap();
+        assert_eq!(checks.actual, field != "actual");
+        assert_eq!(checks.ordered, field != "ordered");
+        assert_eq!(checks.receipt, Some(false));
+        assert!(matches!(local.diff(&received),Some(Difference::Input{name,..}) if name==field));
+    }
+}
+
+#[test]
+fn local_baseline_checks_more_than_its_digest() {
+    let measured = Series::filled(day(), kw!(7));
+    let base = baseline::mbma(&measured, common::win(17, 0, 19, 0), Mbma { n: 4, gap: 1 }).unwrap();
+    let local = evening(kw!(4.5));
+    // Identical baseline watts, different source series.
+    assert_eq!(
+        local.check_inputs(Some(&base), None).unwrap().baseline,
+        Some(false)
+    );
+    let changed = local
+        .canonical()
+        .replace(&local.baseline().to_string(), &base.digest().to_string());
+    let received = read(&changed).unwrap();
+    assert_eq!(
+        received.check_inputs(Some(&base), None).unwrap().baseline,
+        Some(true)
+    );
+    let other = read(&changed.replace("mbma@1", "schedule@1")).unwrap();
+    assert_eq!(
+        other.check_inputs(Some(&base), None).unwrap().baseline,
+        Some(false)
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn digest_script_hashes_all_bytes() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    for data in [b"x".as_slice(), b"x\n", b"x\n\n", b"x\0y"] {
+        let mut child = Command::new("bash")
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/digest.sh"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(data).unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success());
+        assert_eq!(
+            String::from_utf8(result.stdout).unwrap().trim(),
+            Digest::of(data).to_string()
+        );
+    }
+}

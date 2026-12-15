@@ -134,7 +134,7 @@ pub use power::{Deviation, Direction, Energy, Power, Rounding};
 pub use rebound::{Rebound, ReboundLine};
 pub use relative::{Band, DeviationEnvelope, Disposition, Misfit, MisfitKind};
 pub use series::Series;
-pub use settle::{DeviceId, Difference, Line, MeasurementPoint, Settlement, settle};
+pub use settle::{DeviceId, Difference, InputChecks, Line, MeasurementPoint, Settlement, settle};
 pub use shape::{
     Bounds, Broken, Envelope, Explanation, Guarantee, Headroom, Limit, Provenance, Schedule,
     Violation,

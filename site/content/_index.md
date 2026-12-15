@@ -9,7 +9,7 @@ link = "@/docs/limits-and-envelopes.md"
 
 [[extra.roles]]
 who = "Aggregators and flexibility providers"
-does = "Plan a pool inside every limit, prove what you delivered against the agreed baseline, and catch a wrong settlement before you sign it."
+does = "Plan a pool inside every limit, calculate what you delivered against the agreed baseline, and catch a wrong settlement before you sign it."
 link = "@/docs/verifying-a-settlement.md"
 
 [[extra.roles]]
@@ -19,8 +19,8 @@ link = "@/docs/s2-and-openadr.md"
 
 [[extra.roles]]
 who = "Auditors and regulators"
-does = "Recompute any settlement from its canonical text, with a shell script or any RFC 8785 library, and find the first quarter hour two parties disagree on."
-link = "@/docs/settlement.md"
+does = "Compare receipts to locate the first disputed interval. Replay the settlement using independent records."
+link = "@/docs/audit.md"
 
 [[extra.protocols]]
 name = "UFTP 3.1"
@@ -64,39 +64,40 @@ link = "@/docs/eebus-and-metering.md"
 
 [[extra.faq]]
 q = "What is grid flexibility?"
-a = "Changing when or how much power a site draws or feeds in, because the grid needs it: less consumption on a congested evening, more feed-in when demand peaks. A grid operator (DSO) buys it from an aggregator, who moves heat pumps, cars, batteries and plants, and both have to agree afterwards on how much was delivered."
+a = "Grid flexibility is the ability to change electricity consumption or generation when the grid needs it. For example, an aggregator can delay vehicle charging to reduce evening demand."
 
 [[extra.faq]]
-q = "What is a baseline, and why does it need a method id?"
-a = "The power a site would have drawn without the activation. Delivered flexibility is measured against it, so the method decides the money. flexibility names each method with a version (mbma@1, xofy@1) whose computation never changes, so a settlement can be recomputed years later and give the same watts."
+q = "What is a demand response baseline?"
+a = "A baseline estimates the power a site would have used without an activation. The method ID fixes how to calculate it. Both parties need the same method, parameters and input data."
 
 [[extra.faq]]
-q = "How do two parties prove they settled the same thing?"
-a = "Every baseline and settlement has a canonical JSON text (RFC 8785) and a sha256: digest. Both sides compute it from their own inputs and compare one hash; if they differ, Settlement::diff names the first quarter hour, field or input where they part."
+q = "What does a settlement digest verify?"
+a = "A matching SHA-256 digest checks that the receipt bytes agree with a trusted copy. It cannot authenticate the issuer or verify the meter. Replay the settlement with independent inputs to check the calculation."
 
 [[extra.faq]]
-q = "How do I check a § 14a EEBUS limit against a heat pump's plan?"
-a = "Read the LPC write with eebus::limit as a consumption cap, apply it to an envelope that holds the § 14a minimum from metering::guarantee, and check the plan with Schedule::check: every violation names the quarter hour and who set the bound. Plan the failsafe as a cap too, and eebus::write_failsafe gives the values the Energy Guard writes."
+q = "How do I check an EEBUS limit against a heat pump plan?"
+a = "Read the LPC cap with eebus::limit. Apply it to an envelope with the § 14a minimum from metering::guarantee. Schedule::check identifies each violation and the source of the limit."
 
 [[extra.faq]]
-q = "How do I bound a site by its contractual connection power over EEBUS?"
-a = "Read the contractual (or nameplate) maximum with eebus::nominal_max for LPC and for LPP: consumption becomes a maximum, feed-in a negative minimum. Bounds::new joins them, and applied to an envelope as a limit, every explanation names the contract when it binds."
+q = "How do I model a connection limit?"
+a = "Use eebus::nominal_max for LPC and LPP. Consumption sets the upper bound. Feed-in sets a negative lower bound. Combine them with Bounds::new."
 
 [[extra.faq]]
-q = "Why no floating point?"
-a = "Because 0.1 kW is not representable in binary, and a settlement that depends on the rounding of a float is not reproducible. Power is whole watts in an i64, energy whole watt-seconds; a remainder is refused unless you name a rounding. Floats on the wire (S2, IEC 104) are read once, as the decimal written."
+q = "Which units does settlement use?"
+a = "Power is expressed in whole watts and energy in watt-seconds. Consumption is positive and feed-in is negative. Conversions that leave a remainder require an explicit rounding rule."
 
 [[extra.faq]]
-q = "Does it talk to devices or the network?"
-a = "No. It is pure arithmetic: no clock, file, network or environment. Protocol crates parse and send messages; flexibility turns their values into limits, schedules and settlements and back, so an integration gets the same numbers in a test, a replay and production."
+q = "Does flexibility communicate with devices?"
+a = "No. Your application handles transport. The Rust core calculates limits, schedules and settlements. The offline CLI reads local files or standard input."
 
 [[extra.faq]]
-q = "Can I use it from Python?"
-a = "Yes: pip install flexibility. The Python package is the same crate, typed, with the same numbers, canonical text and digests, pandas and Polars frames out, and OpenADR 3, S2 and UFTP messages in. Wheels cover Linux, macOS and Windows for CPython 3.11 and later, and free-threaded 3.14."
+q = "How do I install the Python package?"
+a = "Run pip install flexibility with Python 3.11 or newer. The package includes the Rust engine and the flexibility command. NumPy, pandas and Polars are optional."
 
 [[extra.faq]]
-q = "Which markets and rules does it follow?"
-a = "Settlement follows UFTP 3.1 § 2.6 exactly, and the crate reproduces the specification's own table. Signs follow UFTP § 4.2.1 (consumption positive). It models the German § 14a EnWG minimum, records the measurement point the EU network code on demand response asks for, and maps the protocols listed above."
+q = "How does settlement relate to UFTP?"
+a = "The tests reproduce the five reduction examples in Shapeshifter UFTP 3.1 § 2.6. Your contract determines the baseline, measurement point and applicable rules."
+
 +++
 
 ```rust

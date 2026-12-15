@@ -5,10 +5,8 @@ sort_by = "weight"
 template = "section.html"
 +++
 
-`flexibility` computes what a grid operator and an aggregator have to agree on: the power a site
-may use in each quarter hour, the baseline it is measured against, and the flexibility it
-delivered. Everything is whole watts and watt-seconds, and the crate reads no clock and does no
-I/O, so the same inputs give the same bytes on every machine.
+Use the Rust or Python library to check a schedule against power limits, calculate
+a baseline and settle an order. To investigate a discrepancy, [audit a receipt offline](@/docs/audit.md).
 
 New to the domain? The [glossary](@/docs/glossary.md) explains every term in a sentence or two.
 
@@ -21,6 +19,7 @@ New to the domain? The [glossary](@/docs/glossary.md) explains every term in a s
 - **Baselines and settlement.** [Baselines](@/docs/baselines.md), then
   [Settlement](@/docs/settlement.md); [Verifying a settlement](@/docs/verifying-a-settlement.md)
   if you check someone else's numbers; [Accuracy](@/docs/accuracy.md) to choose a method.
+- **Audit.** [Find a discrepancy and replay the result offline](@/docs/audit.md).
 - **Protocols.** [The overview](@/docs/protocols.md), then the page for yours.
 - **Reference.** [Design](@/docs/design.md) for what the crate guarantees, and the
   [Glossary](@/docs/glossary.md).

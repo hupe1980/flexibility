@@ -143,22 +143,24 @@ impl Settlement {
 }
 
 /// The text of a receipt exactly as received: `str`, or `bytes` that must be UTF-8.
-fn received(text: &Bound<'_, PyAny>) -> PyResult<String> {
+fn received<'a>(text: &'a Bound<'_, PyAny>) -> PyResult<&'a str> {
     if let Ok(s) = text.cast::<PyString>() {
-        return Ok(s.to_str()?.to_owned());
+        return s.to_str();
     }
     if let Ok(b) = text.cast::<PyBytes>() {
-        return std::str::from_utf8(b.as_bytes())
-            .map(str::to_owned)
-            .map_err(|e| {
-                refuse(
-                    "receipt",
-                    format!(
-                        "receipt: not UTF-8 at byte {}; pass the bytes exactly as received",
-                        e.valid_up_to()
-                    ),
-                )
-            });
+        let bytes = b.as_bytes();
+        if bytes.len() > flexibility::MAX_RECEIPT_BYTES {
+            return Err(refuse("receipt", "receipt exceeds the 96 MiB input limit"));
+        }
+        return std::str::from_utf8(bytes).map_err(|e| {
+            refuse(
+                "receipt",
+                format!(
+                    "receipt: not UTF-8 at byte {}; pass the bytes exactly as received",
+                    e.valid_up_to()
+                ),
+            )
+        });
     }
     Err(PyTypeError::new_err(format!(
         "text: str or bytes as received, got {}",
@@ -179,7 +181,7 @@ impl Settlement {
     ) -> PyResult<Self> {
         let text = received(text)?;
         let zone = self::zone(zone)?;
-        py.detach(|| flexibility::Settlement::from_canonical(&text, zone))
+        py.detach(|| flexibility::Settlement::from_canonical(text, zone))
             .map(Self)
             .or_refuse()
     }
@@ -252,6 +254,28 @@ impl Settlement {
     /// The SHA-256 of the canonical text.
     fn digest(&self) -> Digest {
         Digest(self.0.digest())
+    }
+
+    /// Recompute actual and ordered commitments. Absent baseline or digest evidence gives None.
+    #[pyo3(signature = (*, baseline=None, expected=None))]
+    fn check_inputs<'py>(
+        &self,
+        py: Python<'py>,
+        baseline: Option<&Baseline>,
+        expected: Option<Digest>,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let checks = py
+            .detach(|| {
+                self.0
+                    .check_inputs(baseline.map(|b| &b.0), expected.map(|d| d.0))
+            })
+            .or_refuse()?;
+        let d = PyDict::new(py);
+        d.set_item("actual", checks.actual)?;
+        d.set_item("ordered", checks.ordered)?;
+        d.set_item("baseline", checks.baseline)?;
+        d.set_item("receipt", checks.receipt)?;
+        Ok(d)
     }
 
     /// The first thing this settlement and `theirs` disagree on; `None` if they agree.

@@ -13,7 +13,7 @@ draw, computed from its devices; and the **meter data** that settles what happen
 bring them into this crate's shapes.
 
 ```toml
-flexibility = { version = "0.8", features = ["eebus", "metering"] }
+flexibility = { version = "0.9", features = ["eebus", "metering"] }
 ```
 
 ## EEBUS limits (`eebus`)

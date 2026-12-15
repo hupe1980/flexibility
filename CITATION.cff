@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "Please cite flexibility and record the software version or commit and baseline method ID used in your analysis."
+type: software
+title: "flexibility: exact grid flexibility and replayable settlement in Rust and Python"
+abstract: >-
+  Software for checking grid constraints, evaluating baseline methods and computing
+  delivered flexibility and power deficiency. Canonical receipts let independent
+  parties compare settlement quantities and identify the first disagreement.
+authors:
+  - family-names: Hübner
+    given-names: Frank
+    alias: hupe1980
+version: 0.9.0
+date-released: 2026-12-15
+license:
+  - MIT
+  - Apache-2.0
+repository-code: "https://github.com/hupe1980/flexibility"
+url: "https://hupe1980.github.io/flexibility/"
+keywords:
+  - grid flexibility
+  - demand response
+  - baselining
+  - settlement
+  - energy systems
+  - reproducibility

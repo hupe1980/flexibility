@@ -10,6 +10,8 @@ group = "Baselines and settlement"
 UFTP has the DSO send its settlement to the aggregator for verification. This page is the
 aggregator's (or an auditor's) side: from the cheapest check to the most thorough.
 
+For a command-line walkthrough, [audit a receipt offline](@/docs/audit.md).
+
 ## 1. Is the digest the digest of this text?
 
 A digest is `sha256:` and the SHA-256 of the
@@ -22,15 +24,14 @@ scripts/digest.sh settlement.json      # or: ... | scripts/digest.sh
 ```
 
 The file holds the text exactly as `Settlement::canonical()` (or `Baseline::canonical()`)
-returns it. A single trailing newline is ignored; nothing else is changed. The script uses
+returns it. A trailing newline changes the digest. The script hashes every byte. The script uses
 `sha256sum` where it exists and `shasum -a 256` otherwise. It is equivalent to:
 
 ```sh
 printf 'sha256:%s\n' "$(printf '%s' "$CANONICAL" | shasum -a 256 | cut -d' ' -f1)"
 ```
 
-Any RFC 8785 (JCS) library gives the same bytes from the parsed text, since every integer is
-within ±2^53.
+Hash the received bytes directly. Parsing and reformatting first can conceal a noncanonical document.
 
 For the [settlement of UFTP's example](@/docs/settlement.md#the-canonical-text-and-digest):
 
@@ -55,7 +56,7 @@ It refuses (`Error::Receipt`, naming where in the text) anything that is not wha
 
 | Received | Refused as |
 |---|---|
-| any whitespace, other key order, an extra or duplicated field, a non-canonical escape | `receipt: not in canonical form …` |
+| whitespace outside strings, other key order, an extra or duplicated field, a non-canonical escape | `receipt: not in canonical form …` |
 | a profile other than `flexibility.settlement@1`, an unknown method | a receipt error at `profile` or `method` |
 | a line or total that the rule does not give from that line's baseline, actual and ordered | `` receipt at `lines[0].deficiency`: sent 0, the rule gives 500 `` |
 | more than `MAX_RECEIPT_BYTES`, nesting deeper than 8, an integer beyond ±2^53 | before or while reading, without panicking |
@@ -63,6 +64,19 @@ It refuses (`Error::Receipt`, naming where in the text) anything that is not wha
 So a `Settlement` you hold is always one the rule computed, whether you computed it or read it,
 and its digest is the digest of the bytes you received. Disagreement on *inputs* is what the next
 step finds.
+
+The reader preserves the supplied input digests. Check them explicitly.
+
+```rust
+let checks = theirs.check_inputs(Some(&our_baseline), Some(published_digest))?;
+assert!(checks.actual && checks.ordered);
+assert_eq!(checks.baseline, Some(true));
+assert_eq!(checks.receipt, Some(true));
+```
+
+Passing `None` skips the corresponding optional check. The baseline check compares
+method, canonical grid, values and digest. A matching receipt hash binds bytes to a
+reference. Keep its origin separate from the receipt.
 
 ## 3. Do I get the same settlement from my own inputs?
 
@@ -117,7 +131,7 @@ deficiency; see [UFTP](@/docs/uftp.md#sign).
 ## What verification does not prove
 
 - **That the inputs are true.** A wrong meter series gives a correct settlement of a wrong
-  series. Digests prove *which* series was used, not that it is right.
+  series. Recompute the digest from an independently trusted series to check agreement.
 - **Who sent it.** `Provenance` is opaque. Identity and signatures are the transport's: UFTP
   messages are signed.
 - **That the method is fit for the site.** [Accuracy](@/docs/accuracy.md) measures that; the

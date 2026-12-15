@@ -85,3 +85,10 @@ order across devices has many right answers and belongs to the caller. A check h
 - **No I/O.** Reading meter data and sending messages is the caller's job.
 
 The terms used here are in the [glossary](@/docs/glossary.md).
+
+## Reproducing a result
+
+Record the package version or commit and baseline method ID alongside the inputs.
+Use the [software citation](https://github.com/hupe1980/flexibility/blob/main/CITATION.cff)
+for attribution and the [measurement guide](https://github.com/hupe1980/flexibility/blob/main/tools/PERFORMANCE.md)
+for repeatable performance comparisons.

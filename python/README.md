@@ -5,11 +5,10 @@
 [![Documentation](https://img.shields.io/badge/docs-hupe1980.github.io%2Fflexibility-0f6f5c)](https://hupe1980.github.io/flexibility/docs/python/)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](https://github.com/hupe1980/flexibility#licence)
 
-**Grid flexibility as exact, replayable arithmetic.** The limits a grid operator sets, the plan
-an aggregator makes, the baseline both agree on, and the settlement of what was delivered: in
-whole watts, one sign convention, with a `sha256:` digest both sides recompute. The Python
-package of the Rust crate [`flexibility`](https://crates.io/crates/flexibility): the same
-numbers, the same text, the same digests.
+**flexibility** checks grid limits, calculates demand response baselines and
+settles delivered flexibility in whole watts and watt-seconds. Rust and Python
+produce identical JSON receipts. Compare two receipts to find the first difference,
+or replay a settlement offline with your own inputs.
 
 ```sh
 pip install flexibility            # no dependencies
@@ -17,7 +16,28 @@ pip install "flexibility[pandas]"  # or [polars], [numpy]: frames out
 ```
 
 Wheels for Linux (glibc and musl), macOS and Windows, x86-64 and ARM, every CPython from 3.11,
-and free-threaded 3.14t.
+and free-threaded 3.14t and 3.15t on selected platforms.
+
+## Audit a receipt offline
+
+Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.9.0).
+
+```sh
+flexibility inspect vectors/evening.receipt.json
+flexibility replay vectors/evening.receipt.json --case vectors/evening.json --json
+flexibility compare vectors/ours.receipt.json vectors/theirs.receipt.json --zone Europe/Berlin
+```
+
+The final command deliberately exits with 1, identifying 4500 W versus 4400 W at ISP 71.
+Inspection checks the arithmetic and the actual and ordered series digests.
+Replay recalculates the baseline and settlement from local evidence.
+See the [audit guide](https://hupe1980.github.io/flexibility/docs/audit/) and
+[replay cases](https://github.com/hupe1980/flexibility/tree/main/vectors).
+
+From a checkout, run `python3 tools/check_vectors.py --reference-only` to
+reproduce all ten positive cases across four methods without installing flexibility.
+Use Python 3.11+ with IANA time zone data. Run `just vectors` after `just python`
+to check the engine and both refusal cases too.
 
 ## A cap, a plan, and who set the limit
 
@@ -43,7 +63,7 @@ assert str(violations[0]) == (
 assert envelope.explain(69).max_source == dso
 ```
 
-## Settle an order, and prove it
+## Settle an order
 
 The DSO ordered 3 kW less. The site normally draws 7 kW and drew 4.5 kW during the order. The
 baseline method is named, with every parameter: there are no defaults.
@@ -133,6 +153,11 @@ IEC 104 and CLS.EEDI are in the Rust crate.
 **[Python guide](https://hupe1980.github.io/flexibility/docs/python/)** ·
 [Documentation](https://hupe1980.github.io/flexibility/) ·
 [Changelog](https://github.com/hupe1980/flexibility/blob/main/CHANGELOG.md)
+
+## Citation
+
+For research, cite [flexibility](https://github.com/hupe1980/flexibility/blob/main/CITATION.cff)
+and record the exact version or commit, baseline method ID and parameters used.
 
 ## Licence
 

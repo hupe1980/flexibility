@@ -6,6 +6,19 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-15
+
+### Added
+
+- Offline `flexibility inspect`, `compare` and `replay` in the Python package with structured JSON outcomes.
+- `Settlement::check_inputs` in Rust and `Settlement.check_inputs` in Python verify actual and ordered series digests, with optional baseline and receipt checks.
+- Twelve replay cases, standalone reference calculations for all four baseline methods, a performance suite and `CITATION.cff`.
+
+### Changed
+
+- **Breaking:** `scripts/digest.sh` now hashes every byte, including trailing newlines and embedded NULs. Use `printf %s` to pipe canonical text without adding a newline.
+- Settlement writing avoids a map allocation per interval. Canonical bytes remain unchanged.
+
 ## [0.8.0] - 2026-12-13
 
 ### Added
@@ -162,7 +175,8 @@ The first release.
 - `Error` with a `hint()` for every refusal. No clock, I/O or floating-point arithmetic. MSRV 1.88
   for every feature.
 
-[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/hupe1980/flexibility/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/hupe1980/flexibility/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hupe1980/flexibility/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/hupe1980/flexibility/compare/v0.5.0...v0.6.0

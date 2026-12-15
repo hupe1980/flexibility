@@ -6,27 +6,14 @@
 [![MSRV 1.88](https://img.shields.io/badge/MSRV-1.88-informational)](https://github.com/hupe1980/flexibility/blob/main/Cargo.toml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#licence)
 
-**Grid flexibility as exact, replayable arithmetic, in Rust and Python.** The limits a grid operator sets,
-the plan an aggregator makes, the baseline both agree on, and the settlement of what was
-delivered: in whole watts, one sign convention, with a digest both sides recompute.
+**flexibility** checks grid limits, calculates demand response baselines and
+settles delivered flexibility in whole watts and watt-seconds. Rust and Python
+produce identical JSON receipts. Compare two receipts to find the first difference,
+or replay a settlement offline with your own inputs.
 
-- **Limits and envelopes.** Caps, floors and bands per quarter hour, combined strictly; every
-  bound names who set it, and a § 14a minimum refuses any cap below it.
-- **Baselines.** Named, versioned methods (`mbma@1`, `xofy@1`, …) with required parameters, whose
-  meaning never changes.
-- **Pools.** Sum devices, see how far each can move steadily without leaving its stored-energy
-  limits, and check a split before offering it.
-- **Settlement.** Delivered flexibility and power deficiency exactly as UFTP 3.1 § 2.6 computes
-  them, with a canonical receipt and a `sha256:` digest anyone can reproduce.
-- **Protocols.** UFTP, EEBUS, S2, OpenADR 3, CSIP-AUS, IEC 104 and CLS.EEDI in and out, each
-  behind a feature, lossless or refusing.
-
-**[Documentation](https://hupe1980.github.io/flexibility/)** ·
 [Getting started](https://hupe1980.github.io/flexibility/docs/getting-started/) ·
-[API reference](https://docs.rs/flexibility) · [Changelog](CHANGELOG.md)
-
-> **Status:** early. The API may change before 1.0; what a method id or a canonical text
-> computes does not.
+[Python guide](https://hupe1980.github.io/flexibility/docs/python/) ·
+[Rust API](https://docs.rs/flexibility) · [Changelog](https://github.com/hupe1980/flexibility/blob/main/CHANGELOG.md)
 
 ## Install
 
@@ -42,14 +29,12 @@ Rust 1.88 or later, for every feature. The default build depends on [`jiff`](htt
 ### Python
 
 ```sh
-pip install flexibility            # wheels for Linux, macOS, Windows; CPython 3.11+ and 3.14t
+pip install flexibility            # wheels for Linux, macOS, Windows; CPython 3.11+
 pip install "flexibility[pandas]"  # or [polars], [numpy]
 ```
 
-The same numbers, text and digests, typed, with frames out: the settlement below is the one of
-[Settle an order](#settle-an-order-and-prove-it), to the byte. OpenADR 3 and S2 documents go in
-as JSON and UFTP messages as XML; the other protocols are in the crate. See the
-[Python guide](https://hupe1980.github.io/flexibility/docs/python/).
+Python supports UFTP XML and OpenADR 3 and S2 JSON. The remaining converters
+are available in Rust.
 
 ```python
 import flexibility as fx
@@ -71,6 +56,27 @@ assert str(settlement.digest()) == (
     "sha256:e8e9e0a9f0809e6998ea12a4ef314d8761c1e85478a958f1c51ef7cab1320574"
 )
 ```
+
+## Audit a receipt offline
+
+Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.9.0).
+
+```sh
+flexibility inspect vectors/evening.receipt.json
+flexibility replay vectors/evening.receipt.json --case vectors/evening.json --json
+flexibility compare vectors/ours.receipt.json vectors/theirs.receipt.json --zone Europe/Berlin
+```
+
+The final command deliberately exits with 1, identifying 4500 W versus 4400 W at ISP 71.
+Inspection checks the arithmetic and the actual and ordered series digests.
+Replay recalculates the baseline and settlement from local evidence.
+See the [audit guide](https://hupe1980.github.io/flexibility/docs/audit/) and
+[replay cases](https://github.com/hupe1980/flexibility/tree/main/vectors).
+
+From a checkout, run `python3 tools/check_vectors.py --reference-only` to
+reproduce all ten positive cases across four methods without installing flexibility.
+Use Python 3.11+ with IANA time zone data. Run `just vectors` after `just python`
+to check the engine and both refusal cases too.
 
 ## A cap, a plan, and who set the limit
 
@@ -98,7 +104,7 @@ assert_eq!(
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-## Settle an order, and prove it
+## Settle an order
 
 ```rust
 use flexibility::baseline::{self, Mbma};
@@ -125,7 +131,7 @@ println!("{}", settlement.digest());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-## Read what the other side sent, and find where you disagree
+## Compare two receipts
 
 ```rust
 # use flexibility::baseline::{self, Mbma};
@@ -165,18 +171,11 @@ assert_eq!(
 | `cls` | CLS.EEDI | control-box limits and failsafes, both ways |
 | `metering` | German metering rules | the § 14a minimum as a guarantee; Lastgang energy as power |
 
-## Why you can trust the numbers
+## Calculation rules
 
-- **Exact.** Integers throughout; no floating-point arithmetic. A float on the wire is read
-  once, as the decimal written. A remainder is refused unless you name a rounding.
-- **Pure.** No clock, file, network, environment or randomness: the same inputs give the same
-  bytes on every machine, so a settlement replays years later.
-- **One sign.** Consumption is positive, feed-in negative, everywhere; converters change sign at
-  the boundary and nowhere else.
-- **Refusal over invention.** A missing quarter hour, an unknown unit or an ambiguous control is
-  an error that names the values and offers a `hint()`, never a guess.
-- **Checked.** Unit and property tests, a snapshot per method id, the UFTP specification's own
-  settlement table and each protocol's published examples, with every feature on the MSRV in CI.
+Consumption is positive and feed-in is negative. The Rust core uses integer units
+and explicit rounding. It reads no clock, files or network. A versioned method ID
+fixes the calculation. The public API may change before 1.0.
 
 ## Examples
 
@@ -192,6 +191,11 @@ Each asserts its own results.
 | `cargo run --features uftp --example check_a_settlement` | a FlexOrder to a settlement item `uftp` accepts |
 | `cargo run --features eebus,metering --example control_box` | a § 14a control box: connection, minimum, LPC limit, failsafe, Lastgang |
 | `cargo run --features openadr,s2 --example curtail_pv` | a VTN's export cap sent to a PV inverter over S2 |
+
+## Citation
+
+For research, cite [flexibility](https://github.com/hupe1980/flexibility/blob/main/CITATION.cff)
+and record the exact version or commit, baseline method ID and parameters used.
 
 ## Licence
 

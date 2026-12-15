@@ -1,0 +1,112 @@
+{
+  "dprognosis": {
+    "baseline": "sha256:45f08ba7c0404b43a35d8e69773cdcff134afce1d54ef034185cf710eb8565d8",
+    "evidence": "engine",
+    "input": "sha256:7fc7bb9a2c330f7177f23be46bc5335574785a3c12e4bb4da1a56e98c02c2b8e",
+    "origin": "synthetic",
+    "purpose": "Synthetic reduction using the five quantities from UFTP 3.1 §2.6",
+    "receipt": "sha256:b41a16ce728ac0385258327884d2e06a2fdcf43d81b066ec583ed0bb9e13b9e0",
+    "revision": 1
+  },
+  "evening": {
+    "baseline": "sha256:48bc969b87d4337412d1a4d21f3093b7a4b0df47e5676663f3c78d674d3a8c4a",
+    "evidence": "reference+engine",
+    "input": "sha256:e066f43f558d86f67e4ab76289c01f22d372202d6a61fd713b3685b705aec1dc",
+    "origin": "synthetic",
+    "purpose": "MBMA with one gap and a wrong-way response",
+    "receipt": "sha256:12f8f872919c5e6506ae41e57c357ff23065a56a6672275db39d29d6e541ad17",
+    "revision": 1
+  },
+  "fold": {
+    "baseline": "sha256:93c6a171b08a11a71eb4d0ff65aed1844ca44c6e922e1a1bdeb09c5faf7ae536",
+    "evidence": "reference+engine",
+    "input": "sha256:a917c44ba35fd98ae4b0f2f7d4af668d32d617b26d9efcb716bb6192c81f6948",
+    "origin": "synthetic",
+    "purpose": "Signed half tie, zero, feed-in and overdelivery on DST day",
+    "receipt": "sha256:9f2d49bd8c103512f4b1c3877288ac4fcf7cda09035c5ee928ef09e96cadcbf1",
+    "revision": 1
+  },
+  "ours": {
+    "baseline": "sha256:5f55dcf6bca800fa7b42d05a693a933b046ba34783ac67bd7621420f1eaf45d8",
+    "evidence": "reference+engine",
+    "input": "sha256:bcd0bdb0945054ee4ce8208b4b1208676ba0f1716eab146828d1bbbf4af2738e",
+    "origin": "synthetic",
+    "purpose": "Compare ISP 71",
+    "receipt": "sha256:e8e9e0a9f0809e6998ea12a4ef314d8761c1e85478a958f1c51ef7cab1320574",
+    "revision": 1
+  },
+  "out-of-range": {
+    "input": "sha256:daf4f3112da54fb5ca32ec6f57a5d48108d4843d22685201010cbad443b34c37",
+    "origin": "synthetic",
+    "purpose": "Outside the canonical integer range",
+    "refusal": {
+      "field": "measured",
+      "rule": "integer-range"
+    },
+    "revision": 1
+  },
+  "schedule": {
+    "baseline": "sha256:2f469f71c0262b4440a172c29477ed64b3b20fb683974cc09500fcb43b901045",
+    "evidence": "engine",
+    "input": "sha256:0f0d6719cdb03f63dedeec30451902e41c1f56127e158bff32662fe4ca0f531c",
+    "origin": "synthetic",
+    "purpose": "Synthetic reduction using the five quantities from UFTP 3.1 §2.6",
+    "receipt": "sha256:52bcea7f8dc84522dcdee9c963c1b20839ded39a6f4740ddb4e6c87ee3020a7c",
+    "revision": 1
+  },
+  "short-history": {
+    "input": "sha256:667baf04db9d22f395e5d29e0d721acfc4c13a5cad29016bbc02bd44d21e692b",
+    "origin": "synthetic",
+    "purpose": "Missing pre-event observations",
+    "refusal": {
+      "field": "n",
+      "rule": "method"
+    },
+    "revision": 1
+  },
+  "spring": {
+    "baseline": "sha256:77ac3337215789612fedb0ce14bfaea79f18e5b756145ae47b72ec8ca8d2333b",
+    "evidence": "reference+engine",
+    "input": "sha256:440d3c2464d2d2a2e110b48d76739339b38d6798bcb09e1850cb320fc4329285",
+    "origin": "synthetic",
+    "purpose": "Signed half tie, zero, feed-in and overdelivery on DST day",
+    "receipt": "sha256:9a7492266f3e4147a5acc254d796fdfd580fe50ce959a52f4fec76aa16d0be46",
+    "revision": 1
+  },
+  "theirs": {
+    "baseline": "sha256:64d00eca109d8cf24339a2401a52f94a72ad0ba496e8473993ef5c96fb87fbdc",
+    "evidence": "reference+engine",
+    "input": "sha256:b26ca8739064b2205e91b6ca785816d931ba0b5a25893670502fa2b8d4e67b26",
+    "origin": "synthetic",
+    "purpose": "Compare ISP 71",
+    "receipt": "sha256:8cf716641d05b76a14ed95b73a50cf8641b125385f151c5953d98bf6fbe68fa8",
+    "revision": 1
+  },
+  "xofy-additive": {
+    "baseline": "sha256:c1c3281d2f848b11a75c66febff298c90b83274b02a91a9186f975aa3a0e0eaa",
+    "evidence": "engine",
+    "input": "sha256:027ea4653868d4ea7be5a5029af2c68860d9546cffba1fd50656c57258ebb000",
+    "origin": "synthetic",
+    "purpose": "Later tie wins and mean rounds before adjustment",
+    "receipt": "sha256:0b8b8fb7f79d0c2b2ffe45ff711a4d913f185ed1aebe80396408eb3688b294fd",
+    "revision": 1
+  },
+  "xofy-none": {
+    "baseline": "sha256:8c03fc4d70c1f7b599723d34de1b5f87f073c3ebc2bacc8b28ba0ff7e96c133c",
+    "evidence": "engine",
+    "input": "sha256:84c1e74fe55f43199fd1b93987b38ba861019e5952e25ae7d63a1d7a42630a47",
+    "origin": "synthetic",
+    "purpose": "Later tie wins and mean rounds before adjustment",
+    "receipt": "sha256:e207c437c71e568390e7d0dc34aa24ad8bc9badf1c5fc989a5561a761d9043a7",
+    "revision": 1
+  },
+  "xofy-ratio": {
+    "baseline": "sha256:77a3fce4843e15e1ce0b6b4f109c58245da0cbb517158973c12caa921070adb8",
+    "evidence": "engine",
+    "input": "sha256:aa652c9be8f9521b0c738eb31c4424dcb3df6080118aa4d293e3f62acbd7e61b",
+    "origin": "synthetic",
+    "purpose": "Later tie wins and mean rounds before adjustment",
+    "receipt": "sha256:2731864631ead5ba622901f5f598e9a84fe0047d687c26b03ba9b2ae66ff0586",
+    "revision": 1
+  }
+}

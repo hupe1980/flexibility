@@ -5,8 +5,7 @@
 
 base_url = "https://hupe1980.github.io/flexibility"
 title = "flexibility"
-# Under ~155 characters: a search result truncates the rest.
-description = "Grid flexibility as exact arithmetic in Rust and Python: limits, versioned baselines, UFTP-exact settlement, with UFTP, EEBUS, S2 and OpenADR."
+description = "Check grid limits, calculate demand response baselines and audit flexibility settlements offline in Rust and Python. Compare receipts down to the watt."
 default_language = "en"
 
 compile_sass = true

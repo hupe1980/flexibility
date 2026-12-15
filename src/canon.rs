@@ -140,7 +140,7 @@ impl Value {
         Ok(self)
     }
 
-    fn check(&self, field: &'static str) -> Result<(), Error> {
+    pub(crate) fn check(&self, field: &'static str) -> Result<(), Error> {
         match self {
             Value::Int(i) if i.unsigned_abs() > MAX_EXACT.unsigned_abs() => {
                 Err(Error::Unrepresentable {

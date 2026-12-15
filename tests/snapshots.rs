@@ -66,7 +66,7 @@ fn check(name: &str, actual: &str) {
     match std::fs::read_to_string(&path) {
         Ok(expected) => assert_eq!(
             actual,
-            expected.trim_end(),
+            expected.strip_suffix('\n').unwrap_or(&expected),
             "{name} changed: a changed output is a new method id, not a new snapshot"
         ),
         Err(_) if std::env::var_os("FLEXIBILITY_WRITE_SNAPSHOTS").is_some() => {
@@ -95,5 +95,14 @@ fn a_settlement_is_pinned() {
         &settle(&b, &actual, &ordered, MeasurementPoint::ConnectionPoint)
             .unwrap()
             .canonical(),
+    );
+}
+
+#[test]
+fn citation_tracks_the_workspace_version() {
+    let line = format!("version: {}", env!("CARGO_PKG_VERSION"));
+    assert!(
+        include_str!("../CITATION.cff").lines().any(|s| s == line),
+        "update CITATION.cff to {line}"
     );
 }

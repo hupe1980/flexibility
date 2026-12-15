@@ -5,7 +5,7 @@ name: Python
 on:
   push:
     branches: [main]
-    paths: ["python/**", "src/**", "Cargo.toml", "Cargo.lock", "tools/python-*", ".github/workflows/python.yml"]
+    paths: ["python/**", "src/**", "Cargo.toml", "Cargo.lock", "tools/**", "vectors/**", ".github/workflows/python.yml"]
   workflow_dispatch:
   workflow_call:
 
@@ -55,6 +55,11 @@ jobs:
         run: |
           python -m pip install --only-binary :all: python/dist/*.whl pytest hypothesis tzdata numpy pandas polars
           python -m pytest -q python/tests
+      - name: Check standalone calculations and Linux reader limits
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          python -S tools/check_vectors.py --reference-only
+          python tools/performance.py run --quick --job read/96 --stress --build release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-wheel-${{ matrix.target }}

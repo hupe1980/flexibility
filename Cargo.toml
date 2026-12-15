@@ -1,6 +1,6 @@
 [package]
 name         = "flexibility"
-description  = "Grid flexibility as exact, replayable arithmetic: limits, baselines, UFTP-exact settlement, and UFTP, EEBUS, S2, OpenADR, CSIP-AUS, IEC 104, CLS.EEDI converters."
+description = "Check grid limits, calculate demand response baselines and verify flexibility settlements with exact integer arithmetic."
 version.workspace = true
 authors      = ["hupe1980"]
 edition      = "2024"
@@ -12,7 +12,7 @@ rust-version = "1.88"
 readme       = "README.md"
 keywords     = ["energy", "flexibility", "baseline", "smart-grid", "uftp"]
 categories   = ["science", "algorithms"]
-include      = ["/src/**", "/tests/**", "/examples/**", "/scripts/digest.sh", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
+include      = ["/src/**", "/tests/**", "/vectors/**", "/tools/vectors.sha256", "/tools/check_vectors.py", "/tools/reference.py", "/examples/**", "/scripts/digest.sh", "/README.md", "/CITATION.cff", "/CHANGELOG.md", "/LICENSE-*"]
 
 [dependencies]
 # Time zones from the bundled database only: no system tzdb read, no clock.
@@ -88,4 +88,4 @@ members = ["python"]
 
 # The crate and the Python package share one version.
 [workspace.package]
-version = "0.8.0"
+version = "0.9.0"

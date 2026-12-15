@@ -97,3 +97,12 @@ python-dist:
     uv build -q --wheel -o "$out/from-sdist" "$out"/sdist/*.tar.gz
     uv build -q --wheel -o "$out/from-checkout" python
     uv run -q --no-project python tools/python-dist-check.py "$out"/sdist/*.tar.gz "$out"/from-sdist/*.whl "$out"/from-checkout/*.whl
+
+# Replay every case through Rust and the installed Python binding (run just python first).
+vectors:
+    cargo test --locked --test vectors
+    target/python/bin/python tools/check_vectors.py
+
+# Quick workload checks, including optional frames. Full protocol in tools/PERFORMANCE.md.
+perf:
+    target/python/bin/python tools/performance.py run --quick

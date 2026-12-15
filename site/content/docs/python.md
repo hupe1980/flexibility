@@ -17,8 +17,7 @@ pip install "flexibility[pandas]"  # or [polars], [numpy]: frames out
 ```
 
 Wheels cover Linux (glibc and musl), macOS and Windows on x86-64 and ARM, every CPython from
-3.11 through the stable ABI, and free-threaded 3.14t. Every example on this page runs in CI, in
-order.
+3.11 through the stable ABI, plus free-threaded 3.14t and 3.15t on selected platforms.
 
 ## Values
 
@@ -179,11 +178,18 @@ theirs = fx.Settlement.from_canonical(
 )  # str or bytes, as received
 assert str(theirs.digest()) == "sha256:" + hashlib.sha256(receipt.encode()).hexdigest()
 assert settlement.diff(theirs) is None
+checks = theirs.check_inputs(baseline=base, expected=settlement.digest())
+assert all(checks.values())
 ```
 
 The text is read exactly as received: bytes that are not UTF-8, a byte-order mark, added
-whitespace or a changed number are refused with `kind == "receipt"` and the `path` of the first
+whitespace outside strings or inconsistent arithmetic are refused with `kind == "receipt"` and the `path` of the first
 field that breaks the rule. `diff` names the first ISP and field two settlements disagree on.
+
+Without a local baseline or an expected digest, those entries are `None`.
+The actual and ordered checks rebuild the series from the receipt rows.
+For full replay, compute the baseline, readings and order from independent local data.
+The [offline CLI](@/docs/audit.md) does this from a case file.
 
 `settlement.rebound(baseline, actual, measured_at=…)` measures what came back after the order;
 `accuracy.score` scores a method on non-event days (bias, RMSE, RRMSE).

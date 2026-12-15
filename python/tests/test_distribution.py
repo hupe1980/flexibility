@@ -14,10 +14,12 @@ import pytest
 PYTHON = Path(__file__).resolve().parents[1]
 PACKAGE = {
     "__init__.py",
+    "_case.py",
     "_frames.py",
     "_native.pyi",
     "accuracy.py",
     "baseline.py",
+    "cli.py",
     "openadr.py",
     "pool.py",
     "py.typed",

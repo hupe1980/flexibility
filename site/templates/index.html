@@ -6,7 +6,7 @@
   "@context": "https://schema.org",
   "@type": "WebSite",
   "name": "flexibility",
-  "alternateName": "flexibility — grid flexibility as exact arithmetic in Rust and Python",
+  "alternateName": "Grid flexibility in Rust and Python",
   "url": {{ config.base_url | json_encode | safe }},
   "description": {{ config.description | json_encode | safe }},
   "inLanguage": {{ config.default_language | json_encode | safe }}
@@ -27,7 +27,7 @@
   "keywords": {{ config.extra.keywords | json_encode | safe }}
 }
 </script>
-{#- The questions below, in the form a search engine shows as rich results: one source for both. -#}
+{# Keep the visible FAQ and structured answers in sync. #}
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -46,11 +46,10 @@
 <section class="hero">
   <div class="wrap">
     <p class="eyebrow">Open-source Rust library and Python package · MIT OR Apache-2.0</p>
-    <h1>Grid flexibility as exact, replayable arithmetic.</h1>
+    <h1>Grid flexibility in Rust and Python</h1>
     <p class="lede">
-      The limits a grid operator sets, the plan an aggregator makes, the baseline both agree on,
-      and the settlement of what was delivered — in whole watts, one sign convention, and a
-      receipt both sides hash to the same digest.
+      Check power limits, calculate demand response baselines and settle delivered
+      flexibility. Compare receipts down to the watt or replay a settlement offline.
     </p>
     <p class="cta">
       <a class="button primary" href="{{ get_url(path='@/docs/getting-started.md') | safe }}">Get started</a>
@@ -63,9 +62,9 @@
     </div>
     <ul class="facts" aria-label="At a glance">
       <li><strong>Integer watts</strong> no floating-point arithmetic</li>
-      <li><strong>Pure</strong> no clock, I/O or randomness</li>
+      <li><strong>Rust core</strong> no clock or I/O</li>
       <li><strong>UFTP-exact</strong> reproduces § 2.6 to the watt</li>
-      <li><strong>8 protocols</strong> behind features</li>
+      <li><strong>8 converters</strong> optional in Rust</li>
     </ul>
   </div>
 </section>
@@ -89,9 +88,9 @@
       <a href="{{ get_url(path='@/docs/settlement.md') | safe }}">Settlement →</a>
     </article>
     <article class="card">
-      <h3>Do we agree?</h3>
-      <p>Every settlement has a canonical JSON text and a <code>sha256:</code> digest. The other side recomputes it — in Rust, a shell script or any RFC 8785 library — and compares one hash.</p>
-      <a href="{{ get_url(path='@/docs/verifying-a-settlement.md') | safe }}">Verifying a settlement →</a>
+      <h3>Where do two receipts differ?</h3>
+      <p>Run <code>flexibility compare</code> to find the first difference. Use <code>flexibility replay</code> with your own measurements, order and baseline inputs to check the calculation.</p>
+      <a href="{{ get_url(path='@/docs/audit.md') | safe }}">Audit a receipt →</a>
     </article>
   </div>
 </section>

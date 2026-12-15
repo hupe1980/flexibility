@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
-# Recompute a flexibility digest outside Rust: `sha256:` and the SHA-256 of a canon@1 text.
-#
-#   scripts/digest.sh settlement.json      # or: ... | scripts/digest.sh
-#
-# The file holds the canonical text exactly as `Settlement::canonical()` returns it; a single
-# trailing newline is ignored, nothing else is changed.
+# Hash exact bytes, including any final newline. No JSON parsing or normalization.
 set -euo pipefail
-text=$(cat "${1:-/dev/stdin}")
+if (( $# > 1 )); then echo 'usage: digest.sh [file]' >&2; exit 2; fi
+if (( $# )); then exec < "$1"; fi
 if command -v sha256sum >/dev/null; then
-  hex=$(printf '%s' "$text" | sha256sum | cut -d' ' -f1)
+    sum=$(sha256sum)
 else
-  hex=$(printf '%s' "$text" | shasum -a 256 | cut -d' ' -f1)
+    sum=$(shasum -a 256)
 fi
-printf 'sha256:%s\n' "$hex"
+printf 'sha256:%s\n' "${sum%% *}"
