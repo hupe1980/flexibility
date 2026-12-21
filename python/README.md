@@ -20,7 +20,7 @@ and free-threaded 3.14t and 3.15t on selected platforms.
 
 ## Audit a receipt offline
 
-Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.9.0).
+Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.10.0).
 
 ```sh
 flexibility inspect vectors/evening.receipt.json

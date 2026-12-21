@@ -59,12 +59,12 @@ fn watts(s: &Series<Power>) -> Vec<i64> {
 
 #[test]
 fn the_14a_minimum_is_a_guarantee_rounded_up() {
-    let cfg = Para14aConfig::VERMUTUNG;
+    let cfg = Para14aConfig::bk6_22_300();
     let g = day();
     let all = Window::new(g.start(), g.end()).unwrap();
     let minimum = |fallgruppe, kw| {
         let steuve = steuerbare_verbrauchseinrichtungen(&[Anlage::new(fallgruppe, kw)]).unwrap();
-        let m = mindestleistung_direktansteuerung(&steuve[0], &cfg);
+        let m = mindestleistung_direktansteuerung(&steuve[0], &cfg).unwrap();
         metering::guarantee(m, all, dso()).unwrap().power()
     };
     assert_eq!(minimum(SteuVeFallgruppe::Ladepunkt, dec!(11)), w!(4200));

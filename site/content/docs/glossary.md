@@ -194,8 +194,9 @@ orders and settles flexibility with an aggregator. See [UFTP](@/docs/uftp.md).
 
 ### Energy Guard
 
-The EEBUS role that sets a device's LPC or LPP limits and failsafe: a control box or an energy
-manager. The device it controls is the Controllable System.
+The EEBUS role that sets a device's LPC and LPP limits and failsafes: a control box or an energy
+manager. One guard serves both use cases, with one failsafe duration. The device it controls
+is the Controllable System.
 
 ### EEBUS LPC and LPP
 

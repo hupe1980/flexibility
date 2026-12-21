@@ -7,6 +7,7 @@
 - [Getting started](https://hupe1980.github.io/flexibility/docs/getting-started/): add the crate, run the examples, settle an order
 - [Python](https://hupe1980.github.io/flexibility/docs/python/): the package, values, grids, limits, baselines, settlement, frames, protocols
 - [Design](https://hupe1980.github.io/flexibility/docs/design/): what the crate guarantees and why
+- [Status](https://hupe1980.github.io/flexibility/docs/status/): what is proven, by which command, and what is not; [security policy](https://github.com/hupe1980/flexibility/blob/main/SECURITY.md)
 
 ## Concepts
 
@@ -18,13 +19,14 @@
 - [Settlement](https://hupe1980.github.io/flexibility/docs/settlement/): delivered flexibility and deficiency per ISP, canonical text, digest, diff
 - [Verifying a settlement](https://hupe1980.github.io/flexibility/docs/verifying-a-settlement/): recompute a digest outside Rust, find the first disagreement
 - [Accuracy](https://hupe1980.github.io/flexibility/docs/accuracy/): bias, RMSE and relative RMSE of a method on non-event days
+- [Audit a receipt](https://hupe1980.github.io/flexibility/docs/audit/): inspect, compare and replay a receipt offline with the `flexibility` CLI
 
 ## Protocols
 
 - [Protocols](https://hupe1980.github.io/flexibility/docs/protocols/): how each protocol maps to limits and settlements
 - [UFTP](https://hupe1980.github.io/flexibility/docs/uftp/): UFTP 3.1 (Shapeshifter) requests, offers, orders and settlement items
 - [S2 and OpenADR](https://hupe1980.github.io/flexibility/docs/s2-and-openadr/): S2 PEBC and PPBC, OpenADR 3 capacity limits and usage reports
-- [EEBUS and metering](https://hupe1980.github.io/flexibility/docs/eebus-and-metering/): LPC and LPP limits and failsafes, the connection's nominal maximum, the § 14a minimum, Lastgang
+- [EEBUS and metering](https://hupe1980.github.io/flexibility/docs/eebus-and-metering/): LPC and LPP limits, both failsafes as one statement for an Energy Guard, the connection's nominal maximum, the § 14a minimum, Lastgang
 - [IEC 104, CLS and CSIP-AUS](https://hupe1980.github.io/flexibility/docs/control-protocols/): set points, control-box limits, operating envelopes
 
 ## Optional

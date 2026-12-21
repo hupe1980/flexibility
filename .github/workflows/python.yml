@@ -121,7 +121,7 @@ jobs:
           working-directory: python
           args: --out dist
       # A wheel from the sdist must equal one from the checkout: description, licences,
-      # files, and nothing built or cached in either (SR-006).
+      # files, and nothing built or cached in either.
       - name: The sdist rebuilds the same wheel
         run: |
           python3 -m pip wheel --no-deps -w from-sdist python/dist/*.tar.gz

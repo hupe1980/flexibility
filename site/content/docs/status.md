@@ -1,0 +1,40 @@
++++
+title = "Status"
+description = "Is flexibility production-ready? What its tests and CI prove, the command behind each claim, and what is not proven: certification, field use, interop."
+weight = 102
+
+[extra]
+group = "Reference"
++++
+
+flexibility is pre-1.0: a minor release may break the API. A method id and a canonical
+receipt never change meaning ([Design](@/docs/design.md)). Report a vulnerability as the
+[security policy](https://github.com/hupe1980/flexibility/blob/main/SECURITY.md) says.
+
+## Proven
+
+| Claim | Evidence |
+|---|---|
+| Settlement reproduces UFTP 3.1 § 2.6 to the watt | The specification's settlement example, row for row: `cargo test --test settle` |
+| A method id computes what it computed when a settlement named it | A snapshot per id: `cargo test --test snapshots` |
+| Ten published cases recompute without this crate | `python3 tools/check_vectors.py --reference-only`: an independent implementation over four methods, in CI's Python job |
+| Rust and Python write the same receipt bytes | `just vectors` replays every case through both; CI's Python job runs the Python half |
+| Every converter round-trips what both sides carry and refuses the rest | Property and refusal tests per protocol: `cargo test --all-features` |
+| Each threat in each feature's model is mitigated | `cargo test --all-features --test security` |
+| The library reads no clock, environment, file, network or float | `just purity`, clippy with the bans in `clippy.toml` |
+| The published crate builds alone and on its MSRV | CI's `just ci` (with `cargo publish --dry-run` and `cargo deny`) and MSRV jobs |
+
+## Not proven
+
+- **Certification and field use.** No test lab, grid operator or aggregator has run it in
+  production. No protocol certificate covers it.
+- **Interoperability beyond this stack.** The converters are tested against the stack's own
+  protocol crates (`uftp`, `eebus`, `s2-kit`, `openadr`, `ieee2030-5`, `iec60870`,
+  `cls-eedi`), not against an independent implementation or device.
+- **Open UFTP questions.** The sign of `DeliveredFlexPower` and `PowerDeficiency` on the wire
+  is not settled by the specification; the [UFTP page](@/docs/uftp.md) names the choices.
+- **Your clock and your contract.** Instants, time zones, baseline methods and parameters are
+  the caller's; a matching digest proves bytes, not their sender.
+- **Forecasts.** `forecast@1` is not implemented; nothing yet holds that a forecast never
+  settles.
+- **Fuzzing.** Parsers are bounded and property-tested, not fuzzed.

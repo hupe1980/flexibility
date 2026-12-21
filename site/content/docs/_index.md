@@ -21,8 +21,10 @@ New to the domain? The [glossary](@/docs/glossary.md) explains every term in a s
   if you check someone else's numbers; [Accuracy](@/docs/accuracy.md) to choose a method.
 - **Audit.** [Find a discrepancy and replay the result offline](@/docs/audit.md).
 - **Protocols.** [The overview](@/docs/protocols.md), then the page for yours.
-- **Reference.** [Design](@/docs/design.md) for what the crate guarantees, and the
-  [Glossary](@/docs/glossary.md).
+- **Reference.** [Design](@/docs/design.md) for what the crate guarantees,
+  [Status](@/docs/status.md) for what is proven and what is not, and the
+  [Glossary](@/docs/glossary.md). Report a vulnerability as the
+  [security policy](https://github.com/hupe1980/flexibility/blob/main/SECURITY.md) says.
 
 The API may change before 1.0. What a method id or a canonical text computes does not: see
 [Design](@/docs/design.md).

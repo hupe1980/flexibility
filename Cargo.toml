@@ -12,7 +12,7 @@ rust-version = "1.88"
 readme       = "README.md"
 keywords     = ["energy", "flexibility", "baseline", "smart-grid", "uftp"]
 categories   = ["science", "algorithms"]
-include      = ["/src/**", "/tests/**", "/vectors/**", "/tools/vectors.sha256", "/tools/check_vectors.py", "/tools/reference.py", "/examples/**", "/scripts/digest.sh", "/README.md", "/CITATION.cff", "/CHANGELOG.md", "/LICENSE-*"]
+include      = ["/src/**", "/tests/**", "/vectors/**", "/tools/vectors.sha256", "/tools/check_vectors.py", "/tools/reference.py", "/examples/**", "/scripts/digest.sh", "/README.md", "/SECURITY.md", "/CITATION.cff", "/CHANGELOG.md", "/LICENSE-*"]
 
 [dependencies]
 # Time zones from the bundled database only: no system tzdb read, no clock.
@@ -22,13 +22,13 @@ sha2 = { version = "0.11", default-features = false }
 # The UFTP converter (`--features uftp`): requests, offers, orders and settlements.
 uftp = { version = "0.4", default-features = false, optional = true }
 # The EEBUS converter (`--features eebus`): LPC and LPP limits (active, failsafe), nominal maximum.
-eebus = { version = "0.18", default-features = false, optional = true }
+eebus = { version = "0.19", default-features = false, optional = true }
 # The metering converter (`--features metering`): the § 14a minimum and Lastgang energy.
-metering = { version = "0.29", default-features = false, optional = true }
+metering = { version = "0.39", default-features = false, optional = true }
 # The S2 converter (`--features s2`): PEBC power envelopes and PPBC power sequences.
 s2-kit = { version = "0.8", default-features = false, features = ["jiff"], optional = true }
 # The IEC 104 converter (`--features iec104`): active-power set points (types 48–50).
-iec60870 = { version = "0.3", default-features = false, optional = true }
+iec60870 = { version = "0.6", default-features = false, optional = true }
 # The CLS.EEDI converter (`--features cls`): FNN control-box limits and failsafes (§ 14a EnWG).
 cls-eedi = { version = "0.3", default-features = false, optional = true }
 # The CSIP-AUS converter (`--features csip`): IEEE 2030.5 site import and export limits.
@@ -88,4 +88,4 @@ members = ["python"]
 
 # The crate and the Python package share one version.
 [workspace.package]
-version = "0.9.0"
+version = "0.10.0"

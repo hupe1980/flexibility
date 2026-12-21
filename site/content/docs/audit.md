@@ -1,6 +1,6 @@
 +++
 title = "Audit a receipt offline"
-description = "Inspect the arithmetic, locate a disagreement, then replay a settlement with your own inputs."
+description = "Audit a flexibility settlement receipt offline: inspect the arithmetic, find the first disputed ISP, and replay it from your own meter data."
 weight = 71
 
 [extra]

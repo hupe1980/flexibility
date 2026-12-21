@@ -6,6 +6,24 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-21
+
+### Added
+
+- `SECURITY.md`: private reporting, supported versions, scope. A [Status](https://hupe1980.github.io/flexibility/docs/status/)
+  page and README section: what is proven, by which command, and what is not.
+- `eebus::FailsafeValues` is re-exported.
+
+### Changed
+
+- **Breaking:** `eebus` 0.19. `eebus::write_failsafe(caps)` takes a control box's planned caps,
+  at most one per direction and all of one length, and returns the `FailsafeValues` an
+  `EnergyGuardActor` is built from: `write_failsafe([&lpc, &lpp])`, or `[&lpc]` for one.
+  Caps of unequal length, a direction twice, or none are refused.
+- **Breaking:** `metering` 0.39 (`Para14aConfig::bk6_22_300()` replaces `VERMUTUNG`;
+  `mindestleistung_direktansteuerung` returns an `Option`). The § 14a guarantee is unchanged.
+- `iec60870` 0.6. The set-point mapping is unchanged.
+
 ## [0.9.0] - 2026-12-15
 
 ### Added
@@ -175,7 +193,8 @@ The first release.
 - `Error` with a `hint()` for every refusal. No clock, I/O or floating-point arithmetic. MSRV 1.88
   for every feature.
 
-[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/hupe1980/flexibility/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/hupe1980/flexibility/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/hupe1980/flexibility/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hupe1980/flexibility/compare/v0.6.0...v0.7.0

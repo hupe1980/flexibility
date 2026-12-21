@@ -7,9 +7,10 @@
 //! the caller passes the instant. A write without a duration stands until it is released or
 //! replaced; [`write_open`] sends one, and [`limit`] reads it until the caller's horizon.
 //!
-//! The failsafe is one value, the `eebus` crate's [`Failsafe`]: a limit and the least time the
-//! device holds it, 2 to 24 hours [LPC/LPP-021, -022]. [`write_failsafe`] states a planned cap as
-//! one; [`failsafe`](fn@failsafe) reads one back as the cap from the instant the device entered
+//! One Energy Guard serves LPC and LPP, built from [`FailsafeValues`]: a limit per direction
+//! and one least time the device holds it, 2 to 24 hours [LPC/LPP-021, -022].
+//! [`write_failsafe`] states a control box's planned caps as those values; [`failsafe`](fn@failsafe)
+//! reads one direction's applied [`Failsafe`] back as the cap from the instant the device entered
 //! failsafe.
 //!
 //! [`nominal_max`] reads the most a device can draw or feed in [LPC/LPP-041], or what an energy
@@ -54,7 +55,9 @@ use crate::{Bounds, Error, Limit, Power, Provenance, Rounding, Window};
 pub use ::eebus as wire;
 pub use ::eebus::model::{IntoScaled, ScaledNumber};
 use ::eebus::usecases::limitation::InvalidFailsafe;
-pub use ::eebus::usecases::limitation::{Direction, Failsafe, LimitWrite, NominalMax};
+pub use ::eebus::usecases::limitation::{
+    Direction, Failsafe, FailsafeValues, LimitWrite, NominalMax,
+};
 
 const PROTOCOL: &str = "EEBUS";
 
@@ -154,7 +157,11 @@ pub fn failsafe(
     rounding: Rounding,
     provenance: Provenance,
 ) -> Result<Limit, Error> {
-    checked(failsafe)?;
+    let one = FailsafeValues::new(failsafe.duration_minimum);
+    checked(&match direction {
+        Direction::Consumption => one.consumption(failsafe.limit),
+        Direction::Production => one.production(failsafe.limit),
+    })?;
     let least = failsafe.duration_minimum;
     let until = SignedDuration::try_from(least)
         .ok()
@@ -175,35 +182,80 @@ pub fn failsafe(
     )
 }
 
-/// The failsafe an Energy Guard states for `limit` (with `require_failsafe`): the magnitude of
-/// its one cap, and its window's length as the least duration. Read back from the window's
-/// start with [`failsafe`](fn@failsafe), it is `limit` again.
+/// The failsafe values a control box states for its planned caps: at most one per direction,
+/// all of one length. Build the `EnergyGuardActor` from them, or pass them to
+/// `require_failsafe`. Each cap's magnitude is its direction's limit; the common window length
+/// is the Failsafe Duration Minimum, which LPC and LPP share [LPP-TS-041]. Read back per
+/// direction from a window's start with [`failsafe`](fn@failsafe), each is its cap again.
+///
+/// ```
+/// # use flexibility::eebus::{self, Direction};
+/// # use flexibility::{Limit, Provenance, Window, kw};
+/// # use flexibility::jiff::Timestamp;
+/// # let from: Timestamp = "2026-12-01T16:00:00Z".parse()?;
+/// # let ems = Provenance::new("ems.local", "failsafe-1", from);
+/// let two_hours = Window::new(from, "2026-12-01T18:00:00Z".parse()?)?;
+/// let draw = Limit::consumption_cap(two_hours, kw!(4.2), ems.clone());
+/// let feed = Limit::feed_in_cap(two_hours, kw!(0), ems)?;
+///
+/// let values = eebus::write_failsafe([&draw, &feed])?;
+/// assert_eq!(values.to_string(), "consumption 4200 W, production 0 W, for at least 7200 s");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 ///
 /// # Errors
-/// [`Error::Unrepresentable`] for the bounds [`write`](fn@write) refuses, and a window shorter
-/// than 2 or longer than 24 hours [LPC/LPP-022]; neither is clamped.
-pub fn write_failsafe(limit: &Limit) -> Result<(Direction, Failsafe), Error> {
-    let (direction, magnitude) = magnitude(limit)?;
-    let window = limit.window();
-    let least = Duration::try_from(window.until().duration_since(window.from()))
-        .map_err(|_| refuse("failsafe duration minimum", &window, "is negative"))?;
-    let failsafe = Failsafe::new(magnitude, least);
-    checked(&failsafe)?;
-    Ok((direction, failsafe))
+/// [`Error::Unrepresentable`], never a clamp: no cap or two in one direction (`failsafe`), caps
+/// of unequal length or a length outside 2 to 24 hours [LPC/LPP-022] (`failsafe duration
+/// minimum`), and the bounds [`write`](fn@write) refuses.
+pub fn write_failsafe<'a>(
+    caps: impl IntoIterator<Item = &'a Limit>,
+) -> Result<FailsafeValues, Error> {
+    let mut least: Option<Duration> = None;
+    let mut values: Option<FailsafeValues> = None;
+    for limit in caps {
+        let (direction, magnitude) = magnitude(limit)?;
+        let window = limit.window();
+        let length = Duration::try_from(window.until().duration_since(window.from()))
+            .map_err(|_| refuse("failsafe duration minimum", &window, "is negative"))?;
+        if least.is_some_and(|l| l != length) {
+            return Err(refuse(
+                "failsafe duration minimum",
+                &window,
+                "differs between the directions; LPC and LPP share one",
+            ));
+        }
+        least = Some(length);
+        let v = values.unwrap_or(FailsafeValues::new(length));
+        if v.limit(direction).is_some() {
+            return Err(refuse("failsafe", &direction, "names a direction twice"));
+        }
+        values = Some(match direction {
+            Direction::Consumption => v.consumption(magnitude),
+            Direction::Production => v.production(magnitude),
+        });
+    }
+    let values = values.ok_or_else(|| refuse("failsafe", &"no cap", "states no direction"))?;
+    checked(&values)?;
+    Ok(values)
 }
 
 /// The library's own range check [LPC/LPP-021, -022], as this crate's error.
-fn checked(failsafe: &Failsafe) -> Result<(), Error> {
-    failsafe.check().map_err(|e| match e {
+fn checked(values: &FailsafeValues) -> Result<(), Error> {
+    values.check().map_err(|e| match e {
         InvalidFailsafe::DurationMinimum(d) => refuse(
             "failsafe duration minimum",
             &format!("{d:?}"),
             "lies outside 2 to 24 hours",
         ),
-        _ => refuse(
+        InvalidFailsafe::Limit { value, .. } => refuse(
             "limit",
-            &failsafe.limit,
+            &value,
             "is not a finite number of watts at or above zero",
+        ),
+        _ => refuse(
+            "failsafe",
+            values,
+            "is not a set of failsafe values a device holds",
         ),
     })
 }

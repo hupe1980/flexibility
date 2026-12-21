@@ -10,7 +10,7 @@
 //! # use flexibility::jiff::Timestamp;
 //! # let day = Window::new("2026-11-30T23:00:00Z".parse()?, "2026-12-01T23:00:00Z".parse()?)?;
 //! let pump = steuerbare_verbrauchseinrichtungen(&[Anlage::new(SteuVeFallgruppe::Waermepumpe, dec!(20.001))]).unwrap();
-//! let minimum = mindestleistung_direktansteuerung(&pump[0], &Para14aConfig::VERMUTUNG);
+//! let minimum = mindestleistung_direktansteuerung(&pump[0], &Para14aConfig::bk6_22_300()).unwrap();
 //! let rule = Provenance::new("bnetza.de", "BK6-22-300", Timestamp::UNIX_EPOCH);
 //! // 0,4 × 20,001 kW = 8 000,4 W: the minimum is kept to the watt above, never below.
 //! assert_eq!(metering::guarantee(minimum, day, rule)?.power(), w!(8001));

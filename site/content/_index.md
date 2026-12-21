@@ -29,7 +29,7 @@ link = "@/docs/uftp.md"
 
 [[extra.protocols]]
 name = "EEBUS"
-what = "LPC and LPP power limits and failsafes, both ways; the connection's maximum"
+what = "LPC and LPP power limits both ways, both failsafes for one Energy Guard, the connection's maximum"
 link = "@/docs/eebus-and-metering.md"
 
 [[extra.protocols]]
@@ -79,6 +79,10 @@ q = "How do I check an EEBUS limit against a heat pump plan?"
 a = "Read the LPC cap with eebus::limit. Apply it to an envelope with the § 14a minimum from metering::guarantee. Schedule::check identifies each violation and the source of the limit."
 
 [[extra.faq]]
+q = "How does a § 14a control box state its EEBUS failsafes?"
+a = "Plan the consumption and feed-in fallbacks as caps of one length and check them against the § 14a minimum. eebus::write_failsafe turns them into the FailsafeValues the Energy Guard is built from; unequal lengths are refused."
+
+[[extra.faq]]
 q = "How do I model a connection limit?"
 a = "Use eebus::nominal_max for LPC and LPP. Consumption sets the upper bound. Feed-in sets a negative lower bound. Combine them with Bounds::new."
 
@@ -95,8 +99,12 @@ q = "How do I install the Python package?"
 a = "Run pip install flexibility with Python 3.11 or newer. The package includes the Rust engine and the flexibility command. NumPy, pandas and Polars are optional."
 
 [[extra.faq]]
+q = "Is flexibility production-ready?"
+a = "It is pre-1.0 and not certified. Tests and CI prove the UFTP settlement example, stable method IDs, independent replay of the published cases and identical Rust and Python receipts. The Status page lists each claim with its evidence."
+
+[[extra.faq]]
 q = "How does settlement relate to UFTP?"
-a = "The tests reproduce the five reduction examples in Shapeshifter UFTP 3.1 § 2.6. Your contract determines the baseline, measurement point and applicable rules."
+a = "The tests reproduce the settlement example of Shapeshifter UFTP 3.1 § 2.6, row for row. Your contract determines the baseline, measurement point and applicable rules."
 
 +++
 

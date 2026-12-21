@@ -1096,7 +1096,8 @@ mod metering_data {
             kwh("20.001"),
         )])
         .unwrap();
-        let m = mindestleistung_direktansteuerung(&steuve[0], &Para14aConfig::VERMUTUNG);
+        let m =
+            mindestleistung_direktansteuerung(&steuve[0], &Para14aConfig::bk6_22_300()).unwrap();
         let g = day();
         let all = Window::new(g.start(), g.end()).unwrap();
         assert_eq!(
@@ -2267,7 +2268,7 @@ mod iec104_conversion {
         assert!(back.bounds().min().unwrap() >= w(-3_000_000));
     }
 
-    /// convert-iec104/SR-004: floats are read as typed; iec60870 is pinned without defaults.
+    /// convert-iec104/SR-004: floats are read as typed; iec60870 without default features.
     #[test]
     fn sr_015_004_floats_are_exact_and_the_crate_light() {
         let kw_point = Point {
@@ -2303,10 +2304,8 @@ mod iec104_conversion {
             .lines()
             .find(|l| l.starts_with("iec60870 = {"))
             .unwrap();
-        assert!(
-            line.contains("version = \"0.3\"") && line.contains("default-features = false"),
-            "{line}"
-        );
+        // The version line is pinned by `bronze_bar::sr_029_004`.
+        assert!(line.contains("default-features = false"), "{line}");
     }
 }
 
@@ -2771,7 +2770,7 @@ mod eebus_failsafe {
         );
         for limit in [band, Limit::consumption_cap(evening, w(-1), dso())] {
             assert!(matches!(
-                eebus::write_failsafe(&limit),
+                eebus::write_failsafe([&limit]),
                 Err(Error::Unrepresentable { field: "limit", .. })
             ));
         }
@@ -2779,14 +2778,16 @@ mod eebus_failsafe {
             win(16, 0, 17, 0),
             Window::new(at(0, 0), at(0, 0) + SignedDuration::from_hours(25)).unwrap(),
         ] {
-            let e = eebus::write_failsafe(&Limit::consumption_cap(window, w(4_200), dso()))
+            let e = eebus::write_failsafe([&Limit::consumption_cap(window, w(4_200), dso())])
                 .unwrap_err();
             assert!(duration_refused(&e), "{e}");
         }
         let feed_in = Limit::feed_in_cap(win(8, 0, 12, 0), w(3_000), dso()).unwrap();
         assert_eq!(
-            eebus::write_failsafe(&feed_in).unwrap(),
-            (Direction::Production, Failsafe::new(3_000, 2 * TWO_HOURS))
+            eebus::write_failsafe([&feed_in])
+                .unwrap()
+                .get(Direction::Production),
+            Some(Failsafe::new(3_000, 2 * TWO_HOURS))
         );
     }
 
@@ -2804,7 +2805,7 @@ mod eebus_failsafe {
     }
 
     /// eebus-failsafe/SR-004: eebus optional, without default features; one copy. The version
-    /// line is pinned by `eebus_nominal_max::sr_023_003`.
+    /// line is pinned by `bronze_bar::sr_029_004`.
     #[test]
     fn sr_022_004_eebus_is_pinned() {
         let manifest = include_str!("../Cargo.toml");
@@ -2883,24 +2884,114 @@ mod eebus_nominal_max {
         );
         assert_eq!(lpp.unwrap(), Bounds::at_least(w(-4_200)));
     }
+}
 
-    /// eebus-nominal-max/SR-003: eebus on the 0.18 line, optional, without default features;
-    /// one copy.
+// --- 029 bronze-bar ------------------------------------------------------------------------------
+
+mod bronze_bar {
+    #[cfg(any(feature = "eebus", feature = "metering"))]
+    use super::*;
+
+    /// bronze-bar/SR-001: a statement that would merge is refused naming its field, never
+    /// clamped; a valid one reads back per direction as its caps.
+    #[cfg(feature = "eebus")]
     #[test]
-    fn sr_023_003_eebus_is_pinned_to_0_18() {
+    fn sr_029_001_a_failsafe_statement_never_merges() {
+        use flexibility::Rounding;
+        use flexibility::eebus::{self, Direction};
+        let draw = Limit::consumption_cap(win(16, 0, 18, 0), w(4_200), dso());
+        let feed = Limit::feed_in_cap(win(16, 0, 18, 0), w(0), dso()).unwrap();
+        let values = eebus::write_failsafe([&draw, &feed]).unwrap();
+        for (direction, cap) in [
+            (Direction::Consumption, &draw),
+            (Direction::Production, &feed),
+        ] {
+            let applied = values.get(direction).unwrap();
+            let back = eebus::failsafe(direction, &applied, at(16, 0), Rounding::Exact, dso());
+            assert_eq!(&back.unwrap(), cap);
+        }
+        let longer = Limit::feed_in_cap(win(16, 0, 19, 0), w(0), dso()).unwrap();
+        let twice = Limit::consumption_cap(win(16, 0, 18, 0), w(3_000), dso());
+        for (caps, field) in [
+            (vec![&draw, &longer], "failsafe duration minimum"),
+            (vec![&draw, &twice], "failsafe"),
+            (vec![], "failsafe"),
+        ] {
+            assert!(
+                matches!(
+                    eebus::write_failsafe(caps),
+                    Err(Error::Unrepresentable { field: f, .. }) if f == field
+                ),
+                "{field}"
+            );
+        }
+    }
+
+    /// bronze-bar/SR-002: the reader range-checks the direction it reads, LPP included.
+    #[cfg(feature = "eebus")]
+    #[test]
+    fn sr_029_002_an_applied_failsafe_is_range_checked_per_direction() {
+        use flexibility::Rounding;
+        use flexibility::eebus::{self, Direction, Failsafe};
+        use std::time::Duration;
+        let read = |f: Failsafe| {
+            eebus::failsafe(Direction::Production, &f, at(0, 0), Rounding::Exact, dso())
+        };
+        assert!(matches!(
+            read(Failsafe::new(4_200, Duration::from_secs(3_600))),
+            Err(Error::Unrepresentable {
+                field: "failsafe duration minimum",
+                ..
+            })
+        ));
+        assert!(read(Failsafe::new(-1, Duration::from_secs(7_200))).is_err());
+    }
+
+    /// bronze-bar/SR-003: the § 14a guarantee keeps its watts under the edition config.
+    #[cfg(feature = "metering")]
+    #[test]
+    fn sr_029_003_the_14a_guarantee_keeps_its_watts() {
+        use flexibility::metering::{self, wire};
+        use wire::dec;
+        use wire::grid::para14a::{
+            Anlage, Para14aConfig, SteuVeFallgruppe, mindestleistung_direktansteuerung,
+            steuerbare_verbrauchseinrichtungen,
+        };
+        let config = Para14aConfig::bk6_22_300();
+        let g = day();
+        let all = Window::new(g.start(), g.end()).unwrap();
+        for (device, kw, watts) in [
+            (SteuVeFallgruppe::Waermepumpe, dec!(20.001), 8_001),
+            (SteuVeFallgruppe::Ladepunkt, dec!(11), 4_200),
+        ] {
+            let steuve = steuerbare_verbrauchseinrichtungen(&[Anlage::new(device, kw)]).unwrap();
+            let minimum = mindestleistung_direktansteuerung(&steuve[0], &config).unwrap();
+            assert_eq!(
+                metering::guarantee(minimum, all, dso()).unwrap().power(),
+                w(watts)
+            );
+        }
+    }
+
+    /// bronze-bar/SR-004: eebus 0.19, metering 0.39 and iec60870 0.6, each optional without
+    /// default features, one copy each in the lockfile.
+    #[test]
+    fn sr_029_004_stack_crates_on_current_lines() {
         let manifest = include_str!("../Cargo.toml");
-        assert!(
-            manifest
-                .lines()
-                .any(|l| l.starts_with(r#"eebus = { version = "0.18""#)
+        let lock = include_str!("../Cargo.lock");
+        for (name, line) in [("eebus", "0.19"), ("metering", "0.39"), ("iec60870", "0.6")] {
+            let entry = format!(r#"{name} = {{ version = "{line}""#);
+            assert!(
+                manifest.lines().any(|l| l.starts_with(&entry)
                     && l.contains("default-features = false")
-                    && l.contains("optional = true"))
-        );
-        assert_eq!(
-            include_str!("../Cargo.lock")
-                .matches("name = \"eebus\"")
-                .count(),
-            1
-        );
+                    && l.contains("optional = true")),
+                "{name} {line}"
+            );
+            assert_eq!(
+                lock.matches(&format!("name = \"{name}\"\n")).count(),
+                1,
+                "{name}"
+            );
+        }
     }
 }

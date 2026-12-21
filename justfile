@@ -87,7 +87,7 @@ digest file:
 python:
     tools/python-check.sh
 
-# 🐍 Build the sdist, rebuild a wheel from it and compare with one from the checkout (SR-006)
+# 🐍 Build the sdist, rebuild a wheel from it and compare with one from the checkout
 python-dist:
     #!/usr/bin/env bash
     set -euo pipefail

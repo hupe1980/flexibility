@@ -13,7 +13,7 @@ draw, computed from its devices; and the **meter data** that settles what happen
 bring them into this crate's shapes.
 
 ```toml
-flexibility = { version = "0.9", features = ["eebus", "metering"] }
+flexibility = { version = "0.10", features = ["eebus", "metering"] }
 ```
 
 ## EEBUS limits (`eebus`)
@@ -50,20 +50,22 @@ round-trips.
 ### The failsafe
 
 The failsafe is what a device falls back to when it loses its Energy Guard: a limit and the
-least time it stays there, 2 to 24 hours (LPC/LPP-021, -022). The `eebus` crate holds both as
-one `Failsafe`. Plan it as a cap, check it against the § 14a minimum, then hand it to the guard:
+least time it stays there, 2 to 24 hours (LPC/LPP-021, -022). One guard serves LPC and LPP and
+is built from one set of `FailsafeValues`: a limit per direction, one duration for both. Plan
+each as a cap, check it against the § 14a minimum, then state them together:
 
 ```rust
-let planned = Limit::consumption_cap(fallback, guarantee.power(), ems);
+let planned = Limit::consumption_cap(fallback, guarantee.power(), ems.clone());
 site.apply(&planned)?; // refused if it breaks the § 14a minimum
-let (direction, failsafe) = eebus::write_failsafe(&planned)?;
-// failsafe: 8001 W for at least 7200 s → EnergyGuardActor::require_failsafe
+let no_feed_in = Limit::feed_in_cap(fallback, kw!(0), ems)?;
+let failsafe = eebus::write_failsafe([&planned, &no_feed_in])?;
+// consumption 8001 W, production 0 W, for at least 7200 s → EnergyGuardActor::new
 ```
 
-`eebus::failsafe(direction, &failsafe, since, rounding, provenance)` reads it back: the cap from
-`since`, when the device entered failsafe, for the least duration. That is all the device
-guarantees, so the window ends there. A duration outside 2 to 24 hours is refused both ways,
-never clamped.
+Caps of different lengths, or two in one direction, are refused, never trimmed: LPC and LPP
+share the duration. `eebus::failsafe(direction, &applied, since, rounding, provenance)` reads
+one direction back: the cap from `since`, when the device entered failsafe, for the least
+duration. That is all the device guarantees, so the window ends there.
 
 ### The connection's maximum
 
