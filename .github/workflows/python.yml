@@ -119,15 +119,16 @@ jobs:
         with:
           command: sdist
           working-directory: python
-          args: --out dist
+          # Outside python/: maturin 1.17.0 packs its own output (PyO3/maturin#3439).
+          args: --out ../target/python-sdist
       # A wheel from the sdist must equal one from the checkout: description, licences,
       # files, and nothing built or cached in either.
       - name: The sdist rebuilds the same wheel
         run: |
-          python3 -m pip wheel --no-deps -w from-sdist python/dist/*.tar.gz
+          python3 -m pip wheel --no-deps -w from-sdist target/python-sdist/*.tar.gz
           python3 -m pip wheel --no-deps -w from-checkout ./python
-          python3 tools/python-dist-check.py python/dist/*.tar.gz from-sdist/*.whl from-checkout/*.whl
+          python3 tools/python-dist-check.py target/python-sdist/*.tar.gz from-sdist/*.whl from-checkout/*.whl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-sdist
-          path: python/dist/*.tar.gz
+          path: target/python-sdist/*.tar.gz

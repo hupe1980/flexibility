@@ -67,7 +67,7 @@ package:
 deny:
     cargo deny check
 
-# 🧾 CycloneDX bill of materials of the packaged crate (needs cargo-cyclonedx and jq)
+# 🧾 CycloneDX bill of materials of the packaged crate (needs cargo-cyclonedx 0.5.10 and jq)
 sbom:
     scripts/build-sbom.sh
 
