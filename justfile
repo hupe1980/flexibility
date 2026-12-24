@@ -51,6 +51,7 @@ example:
     cargo run --all-features --example charge_by_seven
     cargo run --all-features --example offer_from_a_pool
     cargo run --all-features --example verify_a_receipt
+    cargo run --all-features --example prove_a_limit
 
 # 📚 Build the docs with warnings denied
 doc:
@@ -66,9 +67,17 @@ package:
 deny:
     cargo deny check
 
+# 🧾 CycloneDX bill of materials of the packaged crate (needs cargo-cyclonedx and jq)
+sbom:
+    scripts/build-sbom.sh
+
 # 🦀 Run the whole test suite, every feature, on the MSRV (`rust-version` in Cargo.toml)
 msrv:
     RUSTUP_TOOLCHAIN={{ msrv }} cargo test --all-features
+
+# 🎲 Fuzz every reader of received bytes, `seconds` each, all at once (needs cargo-fuzz and the nightly)
+fuzz seconds="20":
+    scripts/fuzz.sh {{ seconds }}
 
 # 🌐 Serve the documentation site on http://127.0.0.1:1111 with live reload
 site:

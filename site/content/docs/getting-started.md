@@ -41,6 +41,7 @@ Each example asserts its own results, so a run that finishes is a run that passe
 | `cargo run --example offer_from_a_pool` | three home batteries: steady headroom, a split by it that holds, and an offer that leaves a quarter hour out |
 | `cargo run --features uftp --example check_a_settlement` | a UFTP FlexOrder settled, its `FlexOrderSettlement` item accepted by `uftp`'s own check, then checked from the message alone |
 | `cargo run --features eebus,metering --example control_box` | a § 14a control box: the minimum from `metering`, an LPC limit, failsafes that keep the minimum and stop feed-in, and Lastgang energy as actual power |
+| `cargo run --features cls --example prove_a_limit` | a control box's delivery evidence read as the caps in force, and one-minute power checked against each |
 | `cargo run --features openadr,s2 --example curtail_pv` | a VTN's OpenADR export cap and the array's range, sent to the inverter as an S2 power envelope |
 
 ## Settle an order

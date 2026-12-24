@@ -7,7 +7,8 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
 use crate::grid::{
-    DeviationSeries, Grid, IspLabel, PowerSeries, Window, instant, starts, timestamp, zone_py,
+    DeviationSeries, Grid, IspLabel, PowerSeries, Window, instant, range, starts, timestamp,
+    zone_py,
 };
 use crate::values::{Deviation, Power, deviation, power};
 use crate::{OrRefuse, refuse, type_name};
@@ -256,12 +257,16 @@ impl Limit {
     fn isps<'py>(&self, py: Python<'py>, grid: Grid) -> PyResult<Option<Bound<'py, PyAny>>> {
         self.0
             .isps(&grid.0)
-            .map(|r| {
-                py.import("builtins")?
-                    .getattr("range")?
-                    .call1((*r.start(), u64::from(*r.end()) + 1))
-            })
+            .map(|r| range(py, *r.start(), *r.end()))
             .transpose()
+    }
+
+    /// Whether `measured` average power kept the limit, judged on the ISPs wholly inside its
+    /// window; refused if there are none.
+    fn check(&self, measured: PowerSeries) -> PyResult<Adherence> {
+        let inner = self.0.check(&measured.0).or_refuse()?;
+        let zone = measured.0.grid().zone().clone();
+        Ok(Adherence { inner, zone })
     }
 
     fn __getnewargs__(&self) -> (Window, Bounds, Provenance) {
@@ -695,7 +700,63 @@ impl Schedule {
     }
 }
 
-/// One ISP in which a schedule leaves its envelope.
+/// How measured power kept one limit, judged on the ISPs wholly inside its window.
+#[pyclass(frozen, eq, hash, module = "flexibility")]
+#[derive(Clone)]
+pub(crate) struct Adherence {
+    inner: flexibility::Adherence,
+    zone: flexibility::jiff::tz::TimeZone,
+}
+
+impl PartialEq for Adherence {
+    fn eq(&self, other: &Self) -> bool {
+        self.inner == other.inner
+    }
+}
+
+impl Eq for Adherence {}
+
+impl std::hash::Hash for Adherence {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.inner.hash(state);
+    }
+}
+
+#[pymethods]
+impl Adherence {
+    /// The ISP numbers judged: those wholly inside the limit's window.
+    #[getter]
+    fn judged<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        range(py, *self.inner.judged.start(), *self.inner.judged.end())
+    }
+
+    /// Every judged ISP whose average broke the limit.
+    #[getter]
+    fn violations(&self) -> Vec<Violation> {
+        self.inner
+            .violations
+            .iter()
+            .map(|v| Violation::new(v.clone(), &self.zone))
+            .collect()
+    }
+
+    /// Whether no judged ISP broke the limit.
+    #[getter]
+    fn kept(&self) -> bool {
+        self.inner.kept()
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "<Adherence ISPs {} to {}: {} broken>",
+            self.inner.judged.start(),
+            self.inner.judged.end(),
+            self.inner.violations.len()
+        )
+    }
+}
+
+/// One ISP in which planned or measured power leaves its bounds.
 #[pyclass(frozen, eq, hash, module = "flexibility")]
 #[derive(Clone)]
 pub(crate) struct Violation {
@@ -743,10 +804,10 @@ impl Violation {
         self.inner.label.isp()
     }
 
-    /// The planned power.
+    /// The power, planned or measured.
     #[getter]
-    fn planned(&self) -> Power {
-        Power(self.inner.planned)
+    fn power(&self) -> Power {
+        Power(self.inner.power)
     }
 
     /// `above_max` or `below_min`.
@@ -1062,6 +1123,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Explanation>()?;
     m.add_class::<Headroom>()?;
     m.add_class::<Schedule>()?;
+    m.add_class::<Adherence>()?;
     m.add_class::<Violation>()?;
     m.add_class::<Band>()?;
     m.add_class::<DeviationEnvelope>()?;

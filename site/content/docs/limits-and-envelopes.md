@@ -92,11 +92,33 @@ assert_eq!(violations[0].source, dso);
 ```
 
 ```text
-ISP 69 (17:00–17:15 +01:00): planned 7.4 kW above max 4.2 kW set by dso.example flex-order-42
+ISP 69 (17:00–17:15 +01:00): 7.4 kW above max 4.2 kW set by dso.example flex-order-42
 ```
 
 An empty vector means the plan fits. The crate [checks plans; it does not find
 them](@/docs/design.md#check-never-solve).
+
+## Checking a measurement: was the limit kept? {#was-the-limit-kept}
+
+`Limit::check` compares measured average power with one limit:
+
+```rust
+let adherence = cap.check(&measured)?; // measured: Series<Power>
+if !adherence.kept() {
+    println!("{}", adherence.violations[0]);
+}
+println!("judged ISPs {:?}", adherence.judged);
+```
+
+It judges only the ISPs that lie **wholly inside** the limit's window. A cap from 17:05 says
+nothing about an average from 17:00 to 17:15: the site may have drawn 9 kW until 17:05 and obeyed
+afterwards. `judged` names the ISPs that count; a measurement with none is refused, not kept.
+Measure in one-minute ISPs (`IspDuration::from_minutes(1)`) to lose at most a minute at each end.
+
+A plan is checked the other way: applied to an envelope, a limit binds every ISP it touches, so a
+plan that fits keeps it at every instant. There is no built-in tolerance; add the one your
+contract names to the limit. For a § 14a control box, [its evidence says which caps
+applied](@/docs/control-protocols.md#evidence).
 
 ## Explain: why an ISP allows what it allows
 

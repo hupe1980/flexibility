@@ -20,6 +20,7 @@
   "description": {{ config.description | json_encode | safe }},
   "url": {{ config.base_url | json_encode | safe }},
   "codeRepository": {{ config.extra.repository | json_encode | safe }},
+  "sameAs": [{{ config.extra.crate | json_encode | safe }}, {{ config.extra.pypi | json_encode | safe }}, {{ config.extra.api_docs | json_encode | safe }}],
   "programmingLanguage": ["Rust", "Python"],
   "runtimePlatform": ["Rust 1.88+", "CPython 3.11+"],
   "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],

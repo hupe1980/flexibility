@@ -372,6 +372,16 @@ impl Grid {
         Some(first..=last)
     }
 
+    /// The ISPs wholly inside `window`; `None` if it holds none. An average over an ISP that is
+    /// only partly inside says nothing about the part.
+    #[must_use]
+    pub fn isps_within(&self, window: Window) -> Option<RangeInclusive<u32>> {
+        let (first, last) = self.isps(window)?.into_inner();
+        let first = first + u32::from(self.interval(first)?.from < window.from);
+        let last = last - u32::from(self.interval(last)?.until > window.until);
+        (first <= last).then_some(first..=last)
+    }
+
     /// The instant of local wall-clock `time` on the grid's first date, in its zone.
     ///
     /// # Errors

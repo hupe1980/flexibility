@@ -111,6 +111,7 @@ def test_openadr_usage() -> None:
     report = {
         "id": "r1",
         "eventID": "e1",
+        "clientID": "ven-client-1",
         "clientName": "ven-1",
         "createdDateTime": "2026-03-14T02:00:00Z",
         "modificationDateTime": "2026-03-14T02:00:00Z",

@@ -20,8 +20,11 @@ receipt never change meaning ([Design](@/docs/design.md)). Report a vulnerabilit
 | Ten published cases recompute without this crate | `python3 tools/check_vectors.py --reference-only`: an independent implementation over four methods, in CI's Python job |
 | Rust and Python write the same receipt bytes | `just vectors` replays every case through both; CI's Python job runs the Python half |
 | Every converter round-trips what both sides carry and refuses the rest | Property and refusal tests per protocol: `cargo test --all-features` |
+| Caps read from CLS.EEDI evidence are those the device held, second by second | Random controls through `cls-eedi`'s own device: `cargo test --features cls --test cls` |
+| Readers of received bytes are fuzzed for crashes, hangs and misreadings | Five targets (receipts, OpenADR, S2, UFTP, CLS.EEDI), 20 seconds each on every push: `just fuzz` |
 | Each threat in each feature's model is mitigated | `cargo test --all-features --test security` |
 | The library reads no clock, environment, file, network or float | `just purity`, clippy with the bans in `clippy.toml` |
+| A release's bill of materials lists what the crate links, with the archive's SHA-512 | `just sbom` compares it with `cargo tree`; CI's gate runs it |
 | The published crate builds alone and on its MSRV | CI's `just ci` (with `cargo publish --dry-run` and `cargo deny`) and MSRV jobs |
 
 ## Not proven
@@ -35,6 +38,5 @@ receipt never change meaning ([Design](@/docs/design.md)). Report a vulnerabilit
   is not settled by the specification; the [UFTP page](@/docs/uftp.md) names the choices.
 - **Your clock and your contract.** Instants, time zones, baseline methods and parameters are
   the caller's; a matching digest proves bytes, not their sender.
-- **Forecasts.** `forecast@1` is not implemented; nothing yet holds that a forecast never
-  settles.
-- **Fuzzing.** Parsers are bounded and property-tested, not fuzzed.
+- **Absence of parser bugs.** Fuzzing runs are short. The EEBUS, CSIP-AUS, IEC 60870-5-104 and
+  metering converters take typed values and are property-tested, not fuzzed.

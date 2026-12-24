@@ -1,6 +1,6 @@
 +++
 title = "IEC 104, CLS and CSIP-AUS"
-description = "IEC 104 set points, CLS.EEDI control-box limits and CSIP-AUS operating envelopes as exact power caps in Rust, with the § 14a guarantee."
+description = "IEC 104 set points, CLS.EEDI control-box limits and CSIP-AUS envelopes as exact power caps in Rust, and proof that a § 14a limit was kept."
 weight = 98
 
 [extra]
@@ -13,7 +13,7 @@ point, a smart-meter gateway's **CLS.EEDI** control box, and an Australian utili
 envelope that names who set every bound.
 
 ```toml
-flexibility = { version = "0.10", features = ["iec104", "cls", "csip"] }
+flexibility = { version = "0.11", features = ["iec104", "cls", "csip"] }
 ```
 
 The [protocols overview](@/docs/protocols.md) has the rules all converters share.
@@ -70,6 +70,40 @@ let envelope = guarded.apply(&caps[0])?; // refused below the § 14a guarantee
   fallback to last.
 - `cls::control(&limit, at)` writes a cap back, with the seconds left at `at`; read back, it is
   the same cap (a property test).
+
+### Prove that a § 14a limit was kept {#evidence}
+
+A control box or gateway running [`cls-eedi`](https://hupe1980.github.io/cls-eedi/) keeps one
+numbered evidence record per limit: what arrived, when, and what the equipment answered.
+`cls::in_force` reads them as the caps the equipment held, and [`Limit::check`](@/docs/limits-and-envelopes.md#was-the-limit-kept)
+compares each with the measured power:
+
+```rust
+let records: Vec<cls::wire::engine::Evidence> = serde_json::from_str(&exported)?;
+for cap in cls::in_force(&records, until, "dso.example")? {
+    let adherence = cap.check(&measured)?;
+    println!("{}: kept {}", cap.provenance(), adherence.kept());
+}
+// ISP 1051 (17:30–17:31 +01:00): 4.5 kW above max 4.2 kW set by dso.example b1-cap
+```
+
+- **The last accepted control counts**, per direction, from the second the equipment accepted it.
+  A looser one replaces a stricter one, a release ends it, and an expired cap brings nothing back.
+- **A missing record is refused.** The device numbers its records without gaps, and that order counts,
+  even within one second. Records missing before the first or after the last do not show: export
+  before the device's replay window (24 hours by default) ends.
+- **Refused controls change nothing.** A limit without an outcome is refused, as are records of two
+  devices, two contents under one number and times that contradict each other. Controls received
+  after `until` are left out.
+- **What it does not prove.** Records are unsigned. They hold accepted failsafe settings, not when the
+  equipment fell back to one; if you know that window, read the setting with `cls::failsafe`.
+
+The operator of a controllable device must be able to show that a reduction was carried out
+(BK6-22-300 Anlage 1 Ziff. 7.2) and keep the data for two years (Ziff. 7.3). [VDE FNN's recommendation](https://www.vde.com/resource/blob/2380714/9231f22382c8028274a5762ff36a18a6/vde-fnn-hinweis-mindestanforderungen-fuer-dokumentation-von-steuerbefehlen-data.pdf)
+(October 2024, § 2.2) names the record: start, end and level of the command, and power per phase
+every minute until, for example, ten minutes after it. The check here uses total active power.
+
+`cargo run --features cls --example prove_a_limit` runs it end to end.
 
 ## CSIP-AUS operating envelopes (`csip`)
 

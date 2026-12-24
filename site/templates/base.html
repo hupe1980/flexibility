@@ -43,7 +43,7 @@
 <meta property="og:image:width" content="{{ config.extra.og_image_width }}">
 <meta property="og:image:height" content="{{ config.extra.og_image_height }}">
 <meta property="og:image:alt" content="{{ config.extra.og_image_alt }}">
-<meta property="og:locale" content="{{ config.default_language }}">
+<meta property="og:locale" content="en_GB">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ full_title }}">
 <meta name="twitter:description" content="{{ page_desc }}">
@@ -68,9 +68,7 @@
     <a class="brand" href="{{ get_url(path='@/_index.md') | safe }}">
       <span class="mark" aria-hidden="true"></span>flexibility
     </a>
-    {#- Search lives in the header, not the sidebar. On a narrow screen the sidebar reflows to
-        *below* the article, so a reader on a phone had to scroll past the whole page to reach it —
-        and the landing page has no sidebar at all, so there was nowhere to search from at all. -#}
+    {#- In the header: the landing page has no sidebar, and on a phone it sits below the article. -#}
     <form class="search" role="search" onsubmit="return false">
       <label class="visually-hidden" for="q">Search the documentation</label>
       <input id="q" type="search" placeholder="Search…" autocomplete="off" spellcheck="false"
@@ -103,6 +101,7 @@
       MIT OR Apache-2.0 ·
       <a href="{{ config.extra.repository }}" rel="noopener">Source</a> ·
       <a href="{{ config.extra.crate }}" rel="noopener">crates.io</a> ·
+      <a href="{{ config.extra.pypi }}" rel="noopener">PyPI</a> ·
       <a href="{{ config.extra.api_docs }}" rel="noopener">API reference</a> ·
       <a href="{{ get_url(path='@/docs/status.md') | safe }}">Status</a> ·
       <a href="{{ config.extra.repository }}/blob/main/SECURITY.md" rel="noopener">Security</a>

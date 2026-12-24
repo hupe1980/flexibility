@@ -24,17 +24,17 @@ uftp = { version = "0.4", default-features = false, optional = true }
 # The EEBUS converter (`--features eebus`): LPC and LPP limits (active, failsafe), nominal maximum.
 eebus = { version = "0.19", default-features = false, optional = true }
 # The metering converter (`--features metering`): the § 14a minimum and Lastgang energy.
-metering = { version = "0.39", default-features = false, optional = true }
+metering = { version = "0.40", default-features = false, optional = true }
 # The S2 converter (`--features s2`): PEBC power envelopes and PPBC power sequences.
 s2-kit = { version = "0.8", default-features = false, features = ["jiff"], optional = true }
 # The IEC 104 converter (`--features iec104`): active-power set points (types 48–50).
 iec60870 = { version = "0.6", default-features = false, optional = true }
-# The CLS.EEDI converter (`--features cls`): FNN control-box limits and failsafes (§ 14a EnWG).
-cls-eedi = { version = "0.3", default-features = false, optional = true }
+# The CLS.EEDI converter (`--features cls`): FNN control-box limits and failsafes, delivery evidence (§ 14a EnWG).
+cls-eedi = { version = "0.5", default-features = false, optional = true }
 # The CSIP-AUS converter (`--features csip`): IEEE 2030.5 site import and export limits.
 ieee2030-5 = { version = "0.2", default-features = false, features = ["csip-aus"], optional = true }
 # The OpenADR 3 (1.1.0) converter (`--features openadr`): capacity limits and usage reports.
-openadr = { version = "0.14", default-features = false, features = ["std", "jiff"], optional = true }
+openadr = { version = "0.15", default-features = false, features = ["std", "jiff"], optional = true }
 
 [features]
 # Map UFTP 3.1 requests, offers, orders and settlements, and check received ones.
@@ -47,7 +47,7 @@ metering = ["dep:metering"]
 s2 = ["dep:s2-kit"]
 # Map IEC 60870-5-104 active-power set points to and from limits, as the point list says.
 iec104 = ["dep:iec60870"]
-# Map CLS.EEDI control-box limits and failsafes to and from limits.
+# Map CLS.EEDI control-box limits and failsafes to and from limits, and evidence to limits in force.
 cls = ["dep:cls-eedi"]
 # Map CSIP-AUS (IEEE 2030.5) connection-point import and export limits to an envelope.
 csip = ["dep:ieee2030-5"]
@@ -65,6 +65,10 @@ required-features = ["openadr", "s2"]
 [[example]]
 name              = "control_box"
 required-features = ["eebus", "metering"]
+
+[[example]]
+name              = "prove_a_limit"
+required-features = ["cls"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -88,4 +92,4 @@ members = ["python"]
 
 # The crate and the Python package share one version.
 [workspace.package]
-version = "0.10.0"
+version = "0.11.0"

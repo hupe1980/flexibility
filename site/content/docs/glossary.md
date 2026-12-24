@@ -234,4 +234,5 @@ what 100 % is — is in the operator's point list, not in the message.
 ### CLS.EEDI
 
 The German interface between a grid backend and a control box behind a smart meter gateway:
-power limits and failsafes for § 14a.
+power limits and failsafes for § 14a. Its delivery evidence says which limits a device accepted,
+and when.

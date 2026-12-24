@@ -1748,7 +1748,7 @@ mod openadr_conversion {
     #[test]
     fn sr_011_004_usage_is_complete_or_refused() {
         let report: Report = serde_json::from_str(
-            r#"{"id": "r1", "eventID": "e1", "clientName": "ven-1",
+            r#"{"id": "r1", "eventID": "e1", "clientID": "ven-client-1", "clientName": "ven-1",
                 "createdDateTime": "2026-03-14T02:00:00Z", "modificationDateTime": "2026-03-14T02:00:00Z",
                 "payloadDescriptors": [{"payloadType": "USAGE", "units": "KWH"}],
                 "resources": [{"resourceName": "m", "intervalPeriod": {"start": "2026-03-14T00:00:00Z", "duration": "PT15M"},
@@ -2363,7 +2363,7 @@ mod cls_conversion {
         );
     }
 
-    /// convert-cls/SR-004 and ems-device-path/SR-004: cls-eedi 0.3, optional, without default features.
+    /// convert-cls/SR-004 and ems-device-path/SR-004: cls-eedi 0.5, optional, without default features.
     #[test]
     fn sr_016_004_the_crate_is_pinned() {
         let line = include_str!("../Cargo.toml")
@@ -2371,7 +2371,7 @@ mod cls_conversion {
             .find(|l| l.starts_with("cls-eedi = {"))
             .unwrap();
         assert!(
-            line.contains("version = \"0.3\"")
+            line.contains("version = \"0.5\"")
                 && line.contains("default-features = false")
                 && line.contains("optional = true"),
             "{line}"
@@ -2629,7 +2629,7 @@ mod openadr_1_1 {
     #[test]
     fn sr_020_003_labelled_usage_is_read() {
         let report: Report = serde_json::from_str(
-            r#"{"id": "r1", "eventID": "e1", "clientName": "ven-1",
+            r#"{"id": "r1", "eventID": "e1", "clientID": "ven-client-1", "clientName": "ven-1",
                 "createdDateTime": "2026-03-14T02:00:00Z", "modificationDateTime": "2026-03-14T02:00:00Z",
                 "payloadDescriptors": [{"payloadType": "USAGE", "payloadLabel": "meter", "units": "KWH"}],
                 "resources": [{"resourceName": "m",
@@ -2659,7 +2659,7 @@ mod openadr_1_1 {
         ));
     }
 
-    /// openadr-1-1/SR-005: a 3.0 programme (`payloadDescriptors`) gives no unit: `openadr` 0.14
+    /// openadr-1-1/SR-005: a 3.0 programme (`payloadDescriptors`) gives no unit: `openadr` 0.15
     /// refuses it when read, naming the 1.1.0 keys, so no cap is read with a guessed unit.
     #[test]
     fn sr_020_005_no_unit_from_a_3_0_programme() {
@@ -2680,12 +2680,29 @@ mod openadr_1_1 {
         assert!(
             manifest
                 .lines()
-                .any(|l| l.starts_with(r#"openadr = { version = "0.14""#)),
-            "openadr is not on the 0.14 (OpenADR 3 1.1.0) line"
+                .any(|l| l.starts_with(r#"openadr = { version = "0.15""#)),
+            "openadr is not on the 0.15 (OpenADR 3 1.1.0) line"
         );
         let lock = include_str!("../Cargo.lock");
         assert_eq!(lock.matches("name = \"openadr\"").count(), 1);
         assert_eq!(wire::SPEC_VERSION, "1.1.0");
+    }
+
+    /// fuzz-received-bytes/SR-003: a report that does not name its client is refused.
+    #[test]
+    fn sr_031_003_a_report_names_its_client() {
+        let without = r#"{"id": "r1", "eventID": "e1", "clientName": "ven-1", "resources": [],
+            "createdDateTime": "2026-03-14T02:00:00Z", "modificationDateTime": "2026-03-14T02:00:00Z"}"#;
+        let err = serde_json::from_str::<Report>(without).unwrap_err();
+        assert!(err.to_string().contains("clientID"), "{err}");
+    }
+
+    /// fuzz-received-bytes/SR-004: the crate ships and links nothing of the fuzz targets.
+    #[test]
+    fn sr_031_004_fuzzing_stays_out_of_the_crate() {
+        let manifest = include_str!("../Cargo.toml");
+        assert!(!manifest.contains("fuzz"));
+        assert!(!include_str!("../Cargo.lock").contains("libfuzzer"));
     }
 
     /// openadr-1-1/SR-007: a randomized cap is held from start − r until end + r.
@@ -2973,13 +2990,18 @@ mod bronze_bar {
         }
     }
 
-    /// bronze-bar/SR-004: eebus 0.19, metering 0.39 and iec60870 0.6, each optional without
-    /// default features, one copy each in the lockfile.
+    /// bronze-bar/SR-004 and prove-a-limit/SR-005: the stack crates on their current lines, each
+    /// optional without default features, one copy each in the lockfile.
     #[test]
     fn sr_029_004_stack_crates_on_current_lines() {
         let manifest = include_str!("../Cargo.toml");
         let lock = include_str!("../Cargo.lock");
-        for (name, line) in [("eebus", "0.19"), ("metering", "0.39"), ("iec60870", "0.6")] {
+        for (name, line) in [
+            ("cls-eedi", "0.5"),
+            ("eebus", "0.19"),
+            ("metering", "0.40"),
+            ("iec60870", "0.6"),
+        ] {
             let entry = format!(r#"{name} = {{ version = "{line}""#);
             assert!(
                 manifest.lines().any(|l| l.starts_with(&entry)
@@ -2992,6 +3014,211 @@ mod bronze_bar {
                 1,
                 "{name}"
             );
+        }
+    }
+}
+
+// --- 030 prove a limit ----------------------------------------------------------------------------
+
+mod prove_a_limit {
+    use super::*;
+    use flexibility::{Grid, IspDuration, Series};
+
+    /// prove-a-limit/SR-004: only whole ISPs are judged, the range judged is returned, and none
+    /// to judge is refused.
+    #[test]
+    fn sr_030_004_a_partly_covered_isp_is_never_judged() {
+        let hot = Series::filled(day(), w(9_000));
+        let cap = Limit::consumption_cap(win(17, 5, 17, 50), w(4_200), dso());
+        let adherence = cap.check(&hot).unwrap();
+        assert_eq!(adherence.judged, 70..=71);
+        let isps: Vec<_> = adherence.violations.iter().map(|v| v.label.isp()).collect();
+        assert_eq!(isps, [70, 71]);
+        // Both ends on a boundary: all judged. The limit reaching past the grid is cut to it.
+        let whole = Limit::consumption_cap(win(17, 0, 18, 0), w(4_200), dso());
+        assert_eq!(whole.check(&hot).unwrap().judged, 69..=72);
+        let evening = hot.slice(71..=80).unwrap();
+        assert_eq!(whole.check(&evening).unwrap().judged, 71..=72);
+        // Inside one ISP, across one boundary, and off the grid: nothing to judge.
+        for window in [win(17, 1, 17, 11), win(17, 10, 17, 20)] {
+            let cap = Limit::consumption_cap(window, w(4_200), dso());
+            assert!(matches!(cap.check(&hot), Err(Error::NoData { .. })));
+        }
+        assert!(whole.check(&hot.slice(1..=4).unwrap()).is_err());
+        // Per minute, only the cut minutes are lost.
+        let minutes = Grid::new(
+            at(17, 0),
+            IspDuration::from_minutes(1).unwrap(),
+            60,
+            flexibility::jiff::tz::TimeZone::UTC,
+        )
+        .unwrap();
+        let judged = cap
+            .check(&Series::filled(minutes, w(9_000)))
+            .unwrap()
+            .judged;
+        assert_eq!(judged, 6..=50);
+    }
+
+    #[cfg(feature = "cls")]
+    mod evidence {
+        use super::*;
+        use flexibility::cls::{self, wire::engine::Evidence};
+
+        const T0: i64 = 1_796_140_800;
+
+        /// Received at second `s`, answered a second later.
+        fn record(sequence: u64, s: i64, code: u64, limits: &str) -> Evidence {
+            let (received, completed) = (T0 + s, T0 + s + 1);
+            serde_json::from_str(&format!(
+                r#"{{"path": "controlBox", "route": "pump", "sequence": {sequence}, "requestId": "r{sequence}",
+                    "receivedAt": {received}, "dispatchedAt": {received},
+                    "completedAt": {completed}, "errorNumber": {code}, "limits": {limits}}}"#
+            ))
+            .unwrap()
+        }
+
+        const CAP: &str = r#"{"consumption": {"value": 4200, "active": true, "duration": 7200}}"#;
+        const LOOSER: &str = r#"{"consumption": {"value": 8000, "active": true, "duration": 60}}"#;
+        const FEED_IN: &str = r#"{"production": {"value": 3000, "active": true}}"#;
+
+        fn read(records: &[Evidence]) -> Result<Vec<Limit>, Error> {
+            cls::in_force(records, second(9_000), "dso.example")
+        }
+
+        fn second(s: i64) -> flexibility::jiff::Timestamp {
+            flexibility::jiff::Timestamp::from_second(T0 + s).unwrap()
+        }
+
+        fn seconds(limit: &Limit) -> (i64, i64) {
+            let w = limit.window();
+            (w.from().as_second() - T0, w.until().as_second() - T0)
+        }
+
+        /// The field an unreadable set of records is refused for.
+        fn refused(records: &[Evidence]) -> &'static str {
+            match read(records) {
+                Err(Error::Unrepresentable { field, .. }) => field,
+                other => panic!("{other:?}"),
+            }
+        }
+
+        /// prove-a-limit/SR-001: a later accepted control ends the earlier one of its direction
+        /// only, and an expired cap brings nothing back.
+        #[test]
+        fn sr_030_001_a_replaced_cap_never_comes_back() {
+            let caps = read(&[
+                record(3, 1_800, 0, LOOSER),
+                record(1, 0, 0, CAP),
+                record(2, 10, 0, FEED_IN),
+            ])
+            .unwrap();
+            let read: Vec<_> = caps.iter().map(|c| (seconds(c), c.bounds())).collect();
+            assert_eq!(
+                read,
+                [
+                    ((1, 1_801), flexibility::Bounds::at_most(w(4_200))),
+                    ((11, 9_000), flexibility::Bounds::at_least(w(-3_000))),
+                    ((1_801, 1_860), flexibility::Bounds::at_most(w(8_000))),
+                ]
+            );
+            assert_eq!(caps[0].provenance().reference(), "r1");
+            assert_eq!(caps[0].provenance().issued_at(), second(0));
+        }
+
+        /// prove-a-limit/SR-002: a refused control changes nothing; an unknown outcome is refused.
+        #[test]
+        fn sr_030_002_only_accepted_controls_count() {
+            let cap = record(1, 0, 0, CAP);
+            let alone = read(std::slice::from_ref(&cap)).unwrap();
+            let refusal = record(2, 1_800, 3, LOOSER);
+            assert_eq!(read(&[cap.clone(), refusal]).unwrap(), alone);
+            let mut pending = record(2, 1_800, 0, LOOSER);
+            pending.completed_at = None;
+            assert_eq!(refused(&[cap.clone(), pending.clone()]), "completedAt");
+            pending.error_number = None;
+            assert_eq!(refused(&[cap.clone(), pending.clone()]), "errorNumber");
+            // Received only after the period read: it cannot matter.
+            pending.received_at = T0 + 9_000;
+            pending.dispatched_at = None;
+            assert_eq!(read(&[cap, pending]).unwrap(), alone);
+        }
+
+        /// prove-a-limit/SR-003: contradictory or undetermined records are refused by field.
+        #[test]
+        fn sr_030_003_contradictory_records_are_refused() {
+            let a = record(1, 0, 0, CAP);
+            assert_eq!(
+                read(&[a.clone(), a.clone()]).unwrap(),
+                read(std::slice::from_ref(&a)).unwrap()
+            );
+            assert_eq!(refused(&[a.clone(), record(1, 0, 0, LOOSER)]), "sequence");
+            // Answered before the control it replaced.
+            let b = record(2, 9, 0, LOOSER);
+            assert_eq!(refused(&[record(1, 10, 0, CAP), b]), "completedAt");
+            let mut other = record(2, 9, 0, LOOSER);
+            other.route = "wallbox".into();
+            assert_eq!(refused(&[a.clone(), other]), "route");
+            let mut early = a.clone();
+            early.completed_at = Some(T0 - 1);
+            assert_eq!(refused(&[early]), "completedAt");
+            for dispatched in [T0 - 1, T0 + 2] {
+                let mut late = a.clone();
+                late.dispatched_at = Some(dispatched);
+                assert_eq!(refused(&[late]), "dispatchedAt");
+            }
+            let mut far = a;
+            far.received_at = i64::MAX - 1;
+            far.dispatched_at = None;
+            far.completed_at = Some(i64::MAX);
+            assert_eq!(refused(&[far]), "receivedAt");
+            for (limits, field) in [
+                (
+                    r#"{"consumption": {"value": 0, "active": true}}"#,
+                    "consumption limit",
+                ),
+                (
+                    r#"{"production": {"value": -1, "active": true}}"#,
+                    "production limit",
+                ),
+                (
+                    r#"{"consumption": {"value": 1, "active": true, "duration": 0}}"#,
+                    "duration",
+                ),
+            ] {
+                assert_eq!(refused(&[record(1, 0, 0, limits)]), field);
+            }
+        }
+
+        /// fuzz-received-bytes/SR-005: the device's numbers order controls of one second, and a
+        /// missing number is refused, unless it can only come after the period read.
+        #[test]
+        fn sr_031_005_records_are_read_by_number() {
+            let (cap, looser) = (record(1, 0, 0, CAP), record(2, 0, 0, LOOSER));
+            let last = read(&[looser.clone(), cap.clone()]).unwrap();
+            assert_eq!(last.len(), 1);
+            assert_eq!(last[0].bounds().max(), Some(w(8_000)));
+
+            let third = record(3, 1_800, 0, LOOSER);
+            assert_eq!(refused(&[cap.clone(), third]), "sequence");
+            // The missing one may have come before the period ended; one after it cannot matter.
+            assert_eq!(
+                refused(&[cap.clone(), record(3, 9_000, 0, CAP)]),
+                "sequence"
+            );
+            let later = [record(2, 9_000, 0, CAP), record(4, 9_001, 0, CAP)];
+            let alone = read(std::slice::from_ref(&cap)).unwrap();
+            assert_eq!(
+                read(&[std::slice::from_ref(&cap), &later[..]].concat()).unwrap(),
+                alone
+            );
+
+            // A failsafe setting has a number but limits nothing, answered or not.
+            let mut failsafe = looser;
+            failsafe.limits = None;
+            failsafe.error_number = None;
+            let read = read(&[cap, failsafe, record(3, 1_800, 0, LOOSER)]).unwrap();
+            assert_eq!(read.len(), 2);
         }
     }
 }

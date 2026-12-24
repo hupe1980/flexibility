@@ -114,6 +114,16 @@ except fx.Error as refused:
 `envelope.explain(isp)` says why an ISP allows what it allows; `records()`, `to_pandas()` and
 `to_polars()` give one row per ISP with `min_w`, `max_w` and who set each.
 
+`Limit.check` tells whether measured power kept a limit, judged on the ISPs
+[wholly inside its window](@/docs/limits-and-envelopes.md#was-the-limit-kept):
+
+```python
+cap = fx.Limit.consumption_cap(evening, fx.kw(4.2), dso)
+adherence = cap.check(measured)
+assert adherence.judged == range(69, 77)
+assert not adherence.kept  # 4.5 kW in each
+```
+
 ## Storage and pools
 
 An `EnergyEnvelope` puts [storage](@/docs/storage-and-pools.md) behind a power envelope. A

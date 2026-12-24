@@ -228,7 +228,7 @@ pub(crate) fn zone_py<'py>(py: Python<'py>, zone: &TimeZone) -> PyResult<Bound<'
     }
 }
 
-fn range<'py>(py: Python<'py>, first: u32, last: u32) -> PyResult<Bound<'py, PyAny>> {
+pub(crate) fn range<'py>(py: Python<'py>, first: u32, last: u32) -> PyResult<Bound<'py, PyAny>> {
     py.import("builtins")?
         .getattr("range")?
         .call1((first, u64::from(last) + 1))
@@ -376,11 +376,22 @@ impl Grid {
         Ok(self.0.isp_at(timestamp(at, "at")?))
     }
 
-    /// The ISP numbers `window` covers; `None` unless it starts and ends on ISP boundaries
-    /// of the grid.
+    /// The ISP numbers `window` overlaps, even partly; `None` if none.
     fn isps<'py>(&self, py: Python<'py>, window: Window) -> PyResult<Option<Bound<'py, PyAny>>> {
         self.0
             .isps(window.0)
+            .map(|r| range(py, *r.start(), *r.end()))
+            .transpose()
+    }
+
+    /// The ISP numbers wholly inside `window`; `None` if none.
+    fn isps_within<'py>(
+        &self,
+        py: Python<'py>,
+        window: Window,
+    ) -> PyResult<Option<Bound<'py, PyAny>>> {
+        self.0
+            .isps_within(window.0)
             .map(|r| range(py, *r.start(), *r.end()))
             .transpose()
     }

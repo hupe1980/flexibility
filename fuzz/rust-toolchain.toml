@@ -1,0 +1,4 @@
+# libFuzzer needs a nightly; a pinned one keeps CI from breaking on a new one.
+[toolchain]
+channel = "nightly-2026-11-14"
+profile = "minimal"

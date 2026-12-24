@@ -130,10 +130,10 @@ fn every_violation_is_reported_with_its_source() {
     let v = plan.check(&env).unwrap();
     assert_eq!(v.len(), 2);
     assert_eq!(
-        (v[0].label.isp(), v[0].planned, v[0].broken),
+        (v[0].label.isp(), v[0].power, v[0].broken),
         (70, w(5_000), Broken::AboveMax(w(4_200)))
     );
-    assert_eq!((v[1].label.isp(), v[1].planned), (71, w(7_400)));
+    assert_eq!((v[1].label.isp(), v[1].power), (71, w(7_400)));
     assert_eq!(v[0].source, dso());
 }
 
@@ -329,6 +329,6 @@ fn a_violation_reads_as_a_sentence() {
     let plan = Schedule::new(Series::filled(day(), kw!(7.4)), agr());
     assert_eq!(
         plan.check(&env).unwrap()[0].to_string(),
-        "ISP 69 (17:00–17:15 +01:00): planned 7.4 kW above max 4.2 kW set by dso.example order-42"
+        "ISP 69 (17:00–17:15 +01:00): 7.4 kW above max 4.2 kW set by dso.example order-42"
     );
 }

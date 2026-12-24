@@ -40,7 +40,7 @@ keywords = "grid flexibility, demand response, baseline, flexibility settlement,
 og_image = "og.png"
 og_image_width = "1200"
 og_image_height = "630"
-og_image_alt = "flexibility: grid flexibility as exact, replayable arithmetic in Rust"
+og_image_alt = "flexibility: grid flexibility as exact, replayable arithmetic in Rust and Python"
 theme_color_light = "#ffffff"
 theme_color_dark = "#0d1117"
 

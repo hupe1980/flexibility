@@ -59,7 +59,7 @@ assert str(settlement.digest()) == (
 
 ## Audit a receipt offline
 
-Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.10.0).
+Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.11.0).
 
 ```sh
 flexibility inspect vectors/evening.receipt.json
@@ -99,7 +99,7 @@ let violations = plan.check(&envelope)?;
 assert_eq!(violations.len(), 8);
 assert_eq!(
     violations[0].to_string(),
-    "ISP 69 (17:00–17:15 +01:00): planned 7.4 kW above max 4.2 kW set by dso.example order-42"
+    "ISP 69 (17:00–17:15 +01:00): 7.4 kW above max 4.2 kW set by dso.example order-42"
 );
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
@@ -168,7 +168,7 @@ assert_eq!(
 | `openadr` | OpenADR 3 (1.1.0) | import and export capacity limits, both ways; usage reports as power |
 | `csip` | CSIP-AUS (IEEE 2030.5) | dynamic operating envelopes at the connection point |
 | `iec104` | IEC 60870-5-104 | active-power set points (types 48–50), both ways |
-| `cls` | CLS.EEDI | control-box limits and failsafes, both ways |
+| `cls` | CLS.EEDI | control-box limits and failsafes, both ways; delivery evidence as the caps in force |
 | `metering` | German metering rules | the § 14a minimum as a guarantee; Lastgang energy as power |
 
 ## Calculation rules
@@ -190,6 +190,7 @@ Each asserts its own results.
 | `cargo run --example offer_from_a_pool` | three batteries: steady headroom, a split that holds, an offer that leaves an ISP out |
 | `cargo run --features uftp --example check_a_settlement` | a FlexOrder to a settlement item `uftp` accepts |
 | `cargo run --features eebus,metering --example control_box` | a § 14a control box: connection, minimum, LPC limit, both failsafes, Lastgang |
+| `cargo run --features cls --example prove_a_limit` | did a heat pump keep its § 14a limits: delivery evidence against one-minute power |
 | `cargo run --features openadr,s2 --example curtail_pv` | a VTN's export cap sent to a PV inverter over S2 |
 
 ## Status
@@ -197,7 +198,7 @@ Each asserts its own results.
 Pre-1.0: a minor release may break the API; a method id and a canonical receipt never change
 meaning. Proven by tests and CI: UFTP 3.1 § 2.6 to the watt, one snapshot per method id,
 ten replay cases recomputed by an independent implementation, Rust and Python writing the same
-bytes, and a threat model per feature. Not proven: certification, field use, and interop with
+bytes, fuzzed readers, and a threat model per feature. Not proven: certification, field use, and interop with
 devices or implementations outside this stack. Evidence for each claim:
 [Status](https://hupe1980.github.io/flexibility/docs/status/). Report vulnerabilities privately:
 [security policy](SECURITY.md).

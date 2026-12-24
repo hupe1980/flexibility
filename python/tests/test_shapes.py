@@ -21,12 +21,12 @@ def test_readme_cap(day: fx.Grid, evening: fx.Window, dso: fx.Provenance) -> Non
     assert len(violations) == 8
     assert [v.isp for v in violations] == list(range(69, 77))
     assert str(violations[0]) == (
-        "ISP 69 (17:00–17:15 +01:00): planned 7.4 kW above max 4.2 kW set by dso.example order-42"
+        "ISP 69 (17:00–17:15 +01:00): 7.4 kW above max 4.2 kW set by dso.example order-42"
     )
     first = violations[0]
     assert first.broken == "above_max"
     assert first.bound == fx.kw(4.2)
-    assert first.planned == fx.kw(7.4)
+    assert first.power == fx.kw(7.4)
     assert first.source == dso
 
 
@@ -168,3 +168,20 @@ def test_value_types_pickle(day: fx.Grid, evening: fx.Window, dso: fx.Provenance
     ]
     for value in values:
         assert pickle.loads(pickle.dumps(value)) == value, repr(value)
+
+
+def test_a_measured_limit_is_judged_on_whole_isps(day: fx.Grid, dso: fx.Provenance) -> None:
+    window = day.window("17:05", "17:50")
+    assert day.isps(window) == range(69, 73)
+    assert day.isps_within(window) == range(70, 72)
+    cap = fx.Limit.consumption_cap(window, fx.kw(4.2), dso)
+    adherence = cap.check(fx.PowerSeries.filled(day, "9 kW"))
+    assert adherence.judged == range(70, 72)
+    assert not adherence.kept
+    assert [v.isp for v in adherence.violations] == [70, 71]
+    assert adherence.violations[0].power == fx.kw(9)
+    assert cap.check(fx.PowerSeries.filled(day, "4.2 kW")).kept
+    with pytest.raises(fx.Error):
+        fx.Limit.consumption_cap(day.window("17:01", "17:11"), fx.kw(4.2), dso).check(
+            fx.PowerSeries.filled(day, "9 kW")
+        )

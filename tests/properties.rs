@@ -110,9 +110,9 @@ proptest! {
             let prov = Provenance::new("p", "r", t(start));
             if let Ok(b) = Bounds::new(Some(p.min(q)), Some(p.max(q)))
                 && let Ok(win) = Window::new(t(from), t(until))
-                && let l = Limit::new(win, b, prov.clone())
             {
-                let _ = l.isps(&g);
+                let l = Limit::new(win, b, prov.clone());
+                let _ = (l.isps(&g), g.isps_within(win), l.check(&Series::filled(g.clone(), p)));
                 if let Ok(e) = env.apply(&l) {
                     let _ = (e.bounds(isp), e.max_source(isp), e.min_source(isp));
                     let plan = Schedule::new(Series::filled(g, p), prov);

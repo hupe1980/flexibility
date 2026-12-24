@@ -82,7 +82,7 @@
 //! assert_eq!(violations.len(), 8);
 //! assert_eq!(
 //!     violations[0].to_string(),
-//!     "ISP 69 (17:00–17:15 +01:00): planned 7.4 kW above max 4.2 kW set by dso.example order-42"
+//!     "ISP 69 (17:00–17:15 +01:00): 7.4 kW above max 4.2 kW set by dso.example order-42"
 //! );
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
@@ -136,8 +136,8 @@ pub use relative::{Band, DeviationEnvelope, Disposition, Misfit, MisfitKind};
 pub use series::Series;
 pub use settle::{DeviceId, Difference, InputChecks, Line, MeasurementPoint, Settlement, settle};
 pub use shape::{
-    Bounds, Broken, Envelope, Explanation, Guarantee, Headroom, Limit, Provenance, Schedule,
-    Violation,
+    Adherence, Bounds, Broken, Envelope, Explanation, Guarantee, Headroom, Limit, Provenance,
+    Schedule, Violation,
 };
 pub use storage::{EnergyEnvelope, Level, LevelBroken, LevelViolation, Report};
 

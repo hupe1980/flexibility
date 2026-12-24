@@ -1,0 +1,68 @@
+//! Did a heat pump keep the grid operator's § 14a limits? The delivery evidence a control box
+//! exported (CLS.EEDI) says which caps the equipment held and when; one-minute power says what
+//! it drew. VDE FNN asks an operator to keep both for two years (recommendation on BK6-22-300,
+//! Tenorziffer 2b, § 2.2). Run with `cargo run --features cls --example prove_a_limit`.
+
+use flexibility::cls::{self, wire::engine::Evidence};
+use flexibility::jiff::civil::{date, time};
+use flexibility::jiff::tz::TimeZone;
+use flexibility::{Grid, IspDuration, Series, kw};
+
+/// 17:05: 4.2 kW for two hours. 17:20: 3 kW,
+/// refused by the heat pump. 17:35: loosened to 6 kW. 18:00: released.
+const EVIDENCE: &str = r#"[
+  {"path": "controlBox", "route": "site-7/heat-pump", "sequence": 1, "requestId": "b1-cap",
+   "receivedAt": 1796141100, "dispatchedAt": 1796141101, "completedAt": 1796141102, "errorNumber": 0,
+   "limits": {"consumption": {"value": 4200, "active": true, "duration": 7200}}},
+  {"path": "controlBox", "route": "site-7/heat-pump", "sequence": 2, "requestId": "3f-refused",
+   "receivedAt": 1796142000, "dispatchedAt": 1796142000, "completedAt": 1796142001, "errorNumber": 3,
+   "limits": {"consumption": {"value": 3000, "active": true}}},
+  {"path": "controlBox", "route": "site-7/heat-pump", "sequence": 3, "requestId": "c9-looser",
+   "receivedAt": 1796142900, "dispatchedAt": 1796142900, "completedAt": 1796142902, "errorNumber": 0,
+   "limits": {"consumption": {"value": 6000, "active": true}}},
+  {"path": "controlBox", "route": "site-7/heat-pump", "sequence": 4, "requestId": "7a-release",
+   "receivedAt": 1796144400, "dispatchedAt": 1796144400, "completedAt": 1796144401, "errorNumber": 0,
+   "limits": {"consumption": {"value": 0, "active": false}}}
+]"#;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let berlin = TimeZone::get("Europe/Berlin")?;
+    let day = Grid::day(date(2026, 12, 1), &berlin, IspDuration::from_minutes(1)?)?;
+    let evening = day.window(time(17, 0, 0, 0), time(18, 15, 0, 0))?;
+
+    let records: Vec<Evidence> = serde_json::from_str(EVIDENCE)?;
+    let caps = cls::in_force(&records, evening.until(), "dso.example")?;
+    assert_eq!(caps.len(), 2);
+
+    // The heat pump's power per minute: 9 kW, 4.1 kW once capped, 5.8 kW once loosened, 9 kW again
+    // after the release. At 17:30 it slips to 4.5 kW for a minute.
+    let measured = Series::filled(day, kw!(0)).over(evening)?;
+    let grid = measured.grid().clone();
+    let first = grid.first();
+    let values = grid.numbers().map(|isp| match isp - first {
+        0..=5 | 61.. => kw!(9),
+        30 => kw!(4.5),
+        6..=35 => kw!(4.1),
+        _ => kw!(5.8),
+    });
+    let measured = Series::new(grid.clone(), values.collect())?;
+
+    for cap in &caps {
+        let adherence = cap.check(&measured)?;
+        let label = |isp| grid.label(isp).map(|l| l.to_string()).unwrap_or_default();
+        println!("{} by {}", cap.bounds(), cap.provenance());
+        println!("  judged {}", label(*adherence.judged.start()));
+        println!("      to {}", label(*adherence.judged.end()));
+        println!("  kept: {}", adherence.kept());
+        for violation in &adherence.violations {
+            println!("  {violation}");
+        }
+    }
+
+    let broken: Vec<_> = caps
+        .iter()
+        .map(|cap| Ok(cap.check(&measured)?.violations.len()))
+        .collect::<Result<_, flexibility::Error>>()?;
+    assert_eq!(broken, [1, 0]);
+    Ok(())
+}

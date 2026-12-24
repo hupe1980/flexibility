@@ -302,7 +302,7 @@ mod openadr_review {
 
     fn report(resources: &str) -> Report {
         serde_json::from_str(&format!(
-            r#"{{"id": "r1", "eventID": "e1", "clientName": "ven-1",
+            r#"{{"id": "r1", "eventID": "e1", "clientID": "ven-client-1", "clientName": "ven-1",
                 "createdDateTime": "2026-03-14T02:00:00Z", "modificationDateTime": "2026-03-14T02:00:00Z",
                 "payloadDescriptors": [{{"payloadType": "USAGE", "units": "KWH"}}],
                 "resources": [{resources}]}}"#

@@ -20,7 +20,7 @@ and free-threaded 3.14t and 3.15t on selected platforms.
 
 ## Audit a receipt offline
 
-Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.10.0).
+Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.11.0).
 
 ```sh
 flexibility inspect vectors/evening.receipt.json
@@ -58,7 +58,7 @@ plan = fx.Schedule(fx.PowerSeries.filled(day, "7.4 kW"), agr)
 violations = plan.check(envelope)
 assert len(violations) == 8
 assert str(violations[0]) == (
-    "ISP 69 (17:00–17:15 +01:00): planned 7.4 kW above max 4.2 kW set by dso.example order-42"
+    "ISP 69 (17:00–17:15 +01:00): 7.4 kW above max 4.2 kW set by dso.example order-42"
 )
 assert envelope.explain(69).max_source == dso
 ```

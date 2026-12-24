@@ -6,6 +6,31 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
+### Added
+
+- `cls::in_force(records, until, issuer)`: the caps a device's equipment held, from `cls-eedi`'s
+  delivery evidence. A later accepted control replaces the earlier one of its direction, a refused
+  one changes nothing, and a missing record, an unknown outcome or contradictory records are refused.
+- `Limit::check(&measured)`: whether measured power kept a limit, judged on the ISPs wholly inside
+  its window. The `Adherence` names them. In Python: `Limit.check`.
+- `Grid::isps_within(window)`: the ISPs wholly inside a window. In Python: `Grid.isps_within`.
+- The `prove_a_limit` example: a § 14a limit from evidence to verdict.
+- `just fuzz`: fuzz targets for receipts, OpenADR, S2, UFTP and CLS.EEDI, each checking what was read
+  against what was sent. CI runs them on every push.
+- Each GitHub release carries a CycloneDX 1.6 bill of materials of the crate; `just sbom` builds it.
+
+### Changed
+
+- **Breaking:** `Violation::planned` is `Violation::power`, in Python too, since it also names measured
+  power. Its text drops the word: `ISP 69 (…): 7.4 kW above max 4.2 kW set by …`.
+- **Breaking:** `cls-eedi` 0.5 (re-exported as `cls::wire`): `LocalDevice::new` takes a `ControlPath`,
+  evidence records are numbered, and older device checkpoints are refused. The converters are unchanged.
+- **Breaking:** `openadr` 0.15 (re-exported as `openadr::wire`), in Python too: a usage report without
+  `clientID` is refused, as OpenADR 1.1.0 requires it. The build no longer compiles a second `syn`.
+- **Breaking:** `metering` 0.40 (re-exported as `metering::wire`). The converters are unchanged.
+
 ## [0.10.0] - 2026-12-21
 
 ### Added
@@ -193,7 +218,8 @@ The first release.
 - `Error` with a `hint()` for every refusal. No clock, I/O or floating-point arithmetic. MSRV 1.88
   for every feature.
 
-[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/hupe1980/flexibility/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/hupe1980/flexibility/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/hupe1980/flexibility/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/hupe1980/flexibility/compare/v0.7.0...v0.8.0

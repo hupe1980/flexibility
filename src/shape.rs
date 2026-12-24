@@ -124,6 +124,15 @@ impl Bounds {
     pub fn contains(self, power: Power) -> bool {
         self.min.is_none_or(|m| power >= m) && self.max.is_none_or(|m| power <= m)
     }
+
+    /// The bound `power` breaks, if any.
+    fn broken_by(self, power: Power) -> Option<Broken> {
+        match (self.min, self.max) {
+            (_, Some(max)) if power > max => Some(Broken::AboveMax(max)),
+            (Some(min), _) if power < min => Some(Broken::BelowMin(min)),
+            _ => None,
+        }
+    }
 }
 
 impl fmt::Display for Bounds {
@@ -247,6 +256,48 @@ impl Limit {
     #[must_use]
     pub fn isps(&self, grid: &Grid) -> Option<RangeInclusive<u32>> {
         grid.isps(self.window)
+    }
+
+    /// Whether `measured` average power kept this limit, judged on the ISPs wholly inside its
+    /// window. An average over an ISP the limit covers only in part proves nothing about that
+    /// part, so it is left out; [`Adherence::judged`] says which ISPs count. Measure in one-minute
+    /// ISPs to leave out little.
+    ///
+    /// ```
+    /// # use flexibility::jiff::{Timestamp, tz::TimeZone};
+    /// # use flexibility::{Grid, IspDuration, Limit, Provenance, Series, Window, kw};
+    /// # let t = |s: &str| s.parse::<Timestamp>();
+    /// # let grid = Grid::new(t("2026-12-01T16:00:00Z")?, IspDuration::FIFTEEN_MINUTES, 4, TimeZone::UTC)?;
+    /// // Capped from 16:05 to 16:50; measured in quarter hours.
+    /// let window = Window::new(t("2026-12-01T16:05:00Z")?, t("2026-12-01T16:50:00Z")?)?;
+    /// let cap = Limit::consumption_cap(window, kw!(4.2), Provenance::new("dso.example", "17", window.from()));
+    /// let measured = Series::new(grid, vec![kw!(9), kw!(4.1), kw!(5), kw!(9)])?;
+    /// let adherence = cap.check(&measured)?;
+    /// assert_eq!(adherence.judged, 2..=3);
+    /// assert_eq!(adherence.violations[0].power, kw!(5));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// [`Error::NoData`] if no ISP of `measured` lies wholly inside the window.
+    pub fn check(&self, measured: &Series<Power>) -> Result<Adherence, Error> {
+        let grid = measured.grid();
+        let judged = grid.isps_within(self.window).ok_or(Error::NoData {
+            what: "no ISP of the measurement lies wholly inside the limit's window",
+        })?;
+        let violations = judged
+            .clone()
+            .filter_map(|isp| {
+                let power = *measured.get(isp)?;
+                Some(Violation {
+                    label: grid.label(isp)?,
+                    power,
+                    broken: self.bounds.broken_by(power)?,
+                    source: self.provenance.clone(),
+                })
+            })
+            .collect();
+        Ok(Adherence { judged, violations })
     }
 }
 
@@ -805,13 +856,30 @@ pub enum Broken {
     BelowMin(Power),
 }
 
-/// One ISP in which a schedule leaves its envelope.
+/// How measured power kept one limit: [`Limit::check`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Adherence {
+    /// The ISPs judged: those wholly inside the limit's window.
+    pub judged: RangeInclusive<u32>,
+    /// Every judged ISP whose average broke the limit, in ISP order.
+    pub violations: Vec<Violation>,
+}
+
+impl Adherence {
+    /// No judged ISP broke the limit.
+    #[must_use]
+    pub fn kept(&self) -> bool {
+        self.violations.is_empty()
+    }
+}
+
+/// One ISP in which planned or measured power leaves its bounds.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Violation {
     /// The ISP.
     pub label: IspLabel,
-    /// The planned power.
-    pub planned: Power,
+    /// The power, planned or measured.
+    pub power: Power,
     /// The bound it breaks.
     pub broken: Broken,
     /// Who set that bound.
@@ -819,7 +887,7 @@ pub struct Violation {
 }
 
 impl fmt::Display for Violation {
-    /// `ISP 69 (17:00–17:15 +01:00): planned 7.4 kW above max 4.2 kW set by dso.example order-42`.
+    /// `ISP 69 (17:00–17:15 +01:00): 7.4 kW above max 4.2 kW set by dso.example order-42`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (side, bound) = match self.broken {
             Broken::AboveMax(p) => ("above max", p),
@@ -827,8 +895,8 @@ impl fmt::Display for Violation {
         };
         write!(
             f,
-            "{}: planned {} {side} {bound} set by {}",
-            self.label, self.planned, self.source
+            "{}: {} {side} {bound} set by {}",
+            self.label, self.power, self.source
         )
     }
 }
@@ -870,7 +938,7 @@ impl Schedule {
             {
                 violations.push(Violation {
                     label: envelope.label(isp),
-                    planned,
+                    power: planned,
                     broken,
                     source: source.clone(),
                 });

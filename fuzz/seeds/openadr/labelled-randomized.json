@@ -1,0 +1,1 @@
+{"programID":"p1","payloadDescriptors":[{"payloadType":"EXPORT_CAPACITY_LIMIT","payloadLabel":"pv","units":"KW"}],"intervals":[{"id":0,"intervalPeriod":{"start":"2026-03-14T06:00:00Z","duration":"P9999Y","randomizeStart":"PT10M"},"payloads":[{"type":"pv","values":[5]}]}]}

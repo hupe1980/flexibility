@@ -12,6 +12,7 @@ feed-in negative), with a ``sha256:`` digest both sides recompute. Backed by the
 
 from . import accuracy, baseline, openadr, pool, s2, uftp
 from ._native import (
+    Adherence,
     Band,
     Bounds,
     Deviation,
@@ -55,6 +56,7 @@ from ._native import (
 )
 
 __all__ = [
+    "Adherence",
     "Band",
     "Bounds",
     "Deviation",

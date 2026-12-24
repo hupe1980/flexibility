@@ -54,7 +54,7 @@ link = "@/docs/control-protocols.md"
 
 [[extra.protocols]]
 name = "CLS.EEDI"
-what = "Control-box limits behind a smart meter gateway"
+what = "Control-box limits behind a smart meter gateway, and proof that they were kept"
 link = "@/docs/control-protocols.md"
 
 [[extra.protocols]]
@@ -81,6 +81,10 @@ a = "Read the LPC cap with eebus::limit. Apply it to an envelope with the § 14a
 [[extra.faq]]
 q = "How does a § 14a control box state its EEBUS failsafes?"
 a = "Plan the consumption and feed-in fallbacks as caps of one length and check them against the § 14a minimum. eebus::write_failsafe turns them into the FailsafeValues the Energy Guard is built from; unequal lengths are refused."
+
+[[extra.faq]]
+q = "How do I prove that a § 14a limit was kept?"
+a = "Read the control box's delivery evidence with cls::in_force: it returns the caps the equipment held, and when, and refuses an export with a missing record. Limit::check then compares each cap with the measured power, preferably per minute, and names every interval that broke it."
 
 [[extra.faq]]
 q = "How do I model a connection limit?"
@@ -126,6 +130,6 @@ let plan = Schedule::new(Series::filled(grid, kw!(7.4)), Provenance::new("agr.ex
 let violations = plan.check(&envelope)?;
 assert_eq!(
     violations[0].to_string(),
-    "ISP 69 (17:00–17:15 +01:00): planned 7.4 kW above max 4.2 kW set by dso.example order-42"
+    "ISP 69 (17:00–17:15 +01:00): 7.4 kW above max 4.2 kW set by dso.example order-42"
 );
 ```

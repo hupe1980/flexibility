@@ -36,8 +36,9 @@ jobs:
           prefix-key: rust-deps-v1
       - uses: taiki-e/install-action@f7e5d7c961414b23f5b25b2da9294395d08513ad # v2.87.26
         with:
-          tool: just,cargo-deny
+          tool: just,cargo-deny,cargo-cyclonedx
       - run: just ci
+      - run: just sbom
       # Keep unpacked publish dry runs out of the Rust dependency cache.
       - run: mv target/package "$RUNNER_TEMP/package-$GITHUB_RUN_ID"
 
@@ -59,6 +60,30 @@ jobs:
       - run: cargo test --locked --all-features
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.msrv.outputs.version }}
+
+  # Every reader of received bytes, 20 seconds each (`just fuzz`). fuzz/rust-toolchain.toml
+  # pins the nightly. A failing input is kept as an artifact.
+  fuzz:
+    name: 🎲 Fuzz
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+        working-directory: fuzz
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: fuzz
+      - uses: taiki-e/install-action@f7e5d7c961414b23f5b25b2da9294395d08513ad # v2.87.26
+        with:
+          tool: cargo-fuzz@0.13.2
+      - run: scripts/fuzz.sh
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-findings
+          path: fuzz/artifacts
 
   # The Python package: clippy, build, ruff, mypy, stubtest, pytest and the documented
   # examples (`just python`). The gate above stays Rust-only.

@@ -26,3 +26,8 @@ __pycache__/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+
+# Fuzzing: what a run finds and builds. The seeds are tracked.
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/

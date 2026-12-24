@@ -131,7 +131,7 @@ fn the_programme_supplies_the_unit_the_event_leaves_out() {
 
 #[test]
 fn a_programme_in_3_0_form_is_refused_when_read() {
-    // 1.1.0 renamed `payloadDescriptors` to `eventPayloadDescriptors`; `openadr` 0.14 refuses
+    // 1.1.0 renamed `payloadDescriptors` to `eventPayloadDescriptors`; `openadr` 0.15 refuses
     // the old key naming the new ones, so a 3.0 programme never reaches `limits` without units.
     let old = serde_json::from_str::<wire::model::Program>(&format!(
         r#"{{"id": "p1", "programName": "depot", "createdDateTime": "2026-03-01T00:00:00Z",
@@ -262,7 +262,7 @@ fn report(units: &str, intervals: &str) -> Report {
 
 fn report_with(descriptor: &str, intervals: &str) -> Report {
     serde_json::from_str(&format!(
-        r#"{{"id": "r1", "eventID": "e1", "clientName": "ven-1",
+        r#"{{"id": "r1", "eventID": "e1", "clientID": "ven-client-1", "clientName": "ven-1",
             "createdDateTime": "2026-03-14T02:00:00Z", "modificationDateTime": "2026-03-14T02:00:00Z",
             "payloadDescriptors": [{descriptor}],
             "resources": [{{"resourceName": "meter-1", "intervals": [{intervals}]}}]}}"#

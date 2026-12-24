@@ -1,0 +1,53 @@
+[package]
+name = "flexibility-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Fuzz targets for flexibility: what a counterparty sends, through every reader"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+# The protocol types come from its re-exports, so no protocol version is named here.
+flexibility = { path = "..", features = ["uftp", "s2", "cls", "openadr"] }
+
+[[bin]]
+name = "receipt"
+path = "fuzz_targets/receipt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "openadr"
+path = "fuzz_targets/openadr.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "s2"
+path = "fuzz_targets/s2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "uftp"
+path = "fuzz_targets/uftp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cls"
+path = "fuzz_targets/cls.rs"
+test = false
+doc = false
+bench = false
+
+# Its own workspace: the targets need nightly and libFuzzer, the crate needs neither.
+[workspace]
