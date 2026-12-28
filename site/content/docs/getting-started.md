@@ -4,6 +4,7 @@ description = "Add flexibility in Rust, check a schedule against a grid limit, a
 weight = 10
 
 [extra]
+seo_title = "Getting started: settle a demand response order"
 group = "Start"
 +++
 
@@ -15,7 +16,7 @@ cargo add flexibility
 cargo add flexibility --features uftp,eebus,s2,openadr
 ```
 
-Every feature needs Rust 1.88 or later. The default build's runtime dependencies are
+Every feature needs Rust 1.89 or later. The default build's runtime dependencies are
 [`jiff`](https://docs.rs/jiff) (time, with the time-zone database bundled, re-exported as
 `flexibility::jiff`) and `sha2` (for digests). Each converter feature adds its protocol crate:
 [`uftp`](https://hupe1980.github.io/uftp/), [`eebus`](https://hupe1980.github.io/eebus),
@@ -37,7 +38,7 @@ Each example asserts its own results, so a run that finishes is a run that passe
 | `cargo run --example evening_cap` | a DSO cap, a connection limit and a § 14a guarantee combined; a charging plan checked; `explain` and `headroom` |
 | `cargo run --example settle_an_order` | an `mbma@1` baseline, a settlement, and both parties comparing one digest |
 | `cargo run --example verify_a_receipt` | read the other side's settlement back and find where you disagree |
-| `cargo run --example charge_by_seven` | an EV's departure energy, a pool of cars, and a split checked |
+| `cargo run --example charge_by_seven` | an EV's departure energy, and whether two cars can follow a pool plan |
 | `cargo run --example offer_from_a_pool` | three home batteries: steady headroom, a split by it that holds, and an offer that leaves a quarter hour out |
 | `cargo run --features uftp --example check_a_settlement` | a UFTP FlexOrder settled, its `FlexOrderSettlement` item accepted by `uftp`'s own check, then checked from the message alone |
 | `cargo run --features eebus,metering --example control_box` | a § 14a control box: the minimum from `metering`, an LPC limit, failsafes that keep the minimum and stop feed-in, and Lastgang energy as actual power |

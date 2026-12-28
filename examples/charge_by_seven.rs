@@ -1,10 +1,10 @@
 //! An EV must have 30 kWh by 07:00 on an 11 kW charger: a plan the charger's box accepts is
 //! refused for the departure energy; two cars pooled give an outer aggregate, and a split of a
-//! pool plan is checked. Run with `cargo run --example charge_by_seven`.
+//! pool plan is found and checked. Run with `cargo run --example charge_by_seven`.
 
 use flexibility::jiff::civil::{date, time};
 use flexibility::jiff::tz::TimeZone;
-use flexibility::pool::{self, Aggregate};
+use flexibility::pool::{self, Aggregate, Split};
 use flexibility::{
     EnergyEnvelope, Envelope, Grid, IspDuration, Level, Limit, Provenance, Schedule, Series,
     Window, kw, kwh,
@@ -49,15 +49,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Provenance::new("cpo.example", "depot", night.start()),
     )? {
         Aggregate::Outer(env) => println!(
-            "pool: {} per ISP, {} after ISP 28 (outer: check a split before offering it)",
+            "pool: {} per ISP, {} after ISP 28 (outer: decide a plan before offering it)",
             env.power().bounds(1).ok_or("no ISP")?,
             env.level_after(28).ok_or("no ISP")?
         ),
         Aggregate::Exact(_) => unreachable!("the cars have departure energies"),
     }
 
-    // A solver's first split of a flat 8 kW pool plan, 6 kW and 2 kW, leaves Ben short;
-    // 5 kW and 3 kW works.
+    // Can the two follow a flat plan? 8 kW, yes; 7 kW leaves the pool short.
+    let Split::Found(plans) = pool::find_split(&flat(kw!(8)), &[&anna, &ben])? else {
+        return Err("8 kW is enough for both".into());
+    };
+    let found: Vec<_> = [&anna, &ben].into_iter().zip(&plans).collect();
+    assert!(pool::check_split(&flat(kw!(8)), &found)?.fits());
+    if let Split::Impossible(why) = pool::find_split(&flat(kw!(7)), &[&anna, &ben])? {
+        println!("7 kW: {why}");
+    }
+
+    // Your own split is checked the same way: 6 kW and 2 kW leaves Ben short, 5 kW and 3 kW
+    // works.
     let split = pool::check_split(
         &flat(kw!(8)),
         &[(&anna, &flat(kw!(6))), (&ben, &flat(kw!(2)))],

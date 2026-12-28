@@ -4,6 +4,7 @@ description = "S2 power envelopes and sequences, OpenADR 3 capacity limits both 
 weight = 97
 
 [extra]
+seo_title = "S2 and OpenADR 3 capacity limits in Rust"
 group = "Protocols"
 +++
 
@@ -13,12 +14,11 @@ sequences to choose from. Two features bring both into this crate's shapes, wher
 combine with every other one and a plan is checked against all of them.
 
 ```toml
-flexibility = { version = "0.11", features = ["s2", "openadr"] }
+flexibility = { version = "0.12", features = ["s2", "openadr"] }
 ```
 
-`cargo run --features openadr,s2 --example
-curtail_pv` runs the whole path: a VTN's export cap, the array's own range, and the S2
-instruction sent to the inverter.
+`cargo run --features openadr,s2 --example curtail_pv` runs the whole path: a VTN's export cap,
+the array's own range, and the S2 instruction sent to the inverter.
 
 ## S2 power envelopes (`s2`)
 
@@ -64,10 +64,9 @@ once, through its shortest decimal, and computes in integers from there:
 ### What it does not do
 
 - **Phases.** Each function reads the commodity quantity you name.
-  `ELECTRIC.POWER.3_PHASE_SYMMETRIC` is the total over three phases (S2's structured documentation; the JSON schema leaves it out). For a power
-  sequence, `Read::ElectricTotal` is the symmetric value alone, or L1,
-  L2 and L3 summed as the exact decimals written (1000.1 + 2000.2 + 3000.3 is 6000.6, rounded
-  once as you name). A set that mixes both, or repeats a phase, is refused.
+  `ELECTRIC.POWER.3_PHASE_SYMMETRIC` is the total over three phases, as S2's documentation says.
+  For a power sequence, `Read::ElectricTotal` is the symmetric value alone, or L1, L2 and L3 summed
+  as the exact decimals written and rounded once. A set that mixes both, or repeats a phase, is refused.
 - **FRBC fill levels.** An FRBC store fills at `fill_rate` per operation mode, with leakage, in a
   unit S2 does not name. An `EnergyEnvelope`'s level is the lossless integral of grid power. Mapping
   one onto the other would claim an exactness it does not have, so FRBC is not converted.
@@ -107,9 +106,10 @@ reading, so nothing allowed by the envelope breaks the VTN's cap.
   refused, naming both.
 - **Exact magnitudes.** `7.56` kW is `7 560 W`; `7.5605` kW is refused, and so is a negative or
   non-numeric value.
-- **Time is held strictly.** A VEN may shift a randomized start either way, so an interval with
-  `randomizeStart` *r* holds its cap from its start − *r* until its end + *r*. An open-ended
-  interval (`P9999Y`) lasts until the window you asked for ends.
+- **Randomized starts are held widest.** A VEN may shift a start by up to `randomizeStart` *r* either
+  way and moves the intervals after it along. So a cap holds from its start − *r* until its
+  end + *r*, as do the caps after it until one names its own *r*.
+- **An open-ended interval** (`P9999Y`) lasts until the window you asked for ends.
 - **Only limits.** Prices, subscriptions, reservations and available capacity are left alone.
 - **Bounded work.** An event that repeats every second forever exceeds the expander's limit of
   10 000 intervals and is refused.
@@ -131,8 +131,8 @@ let json = serde_json::to_string(&event)?; // "values":[250.001], "duration":"PT
   negative cap is refused rather than sent in part.
 - **Time as a VTN writes it.** Caps that follow one another, all of one length, share the
   event's period (`PT15M`, `PT1H`); others carry their own. OpenADR 3 timestamps carry whole
-  seconds, so a cap starting at 16:00:00.5 is refused rather than published early. Targets, the event name and report
-  descriptors are yours to set on the result.
+  seconds, so a cap starting at 16:00:00.5 is refused rather than published early.
+- **The rest is yours.** Set targets, the event name and report descriptors on the result.
 
 ## OpenADR usage reports
 
@@ -141,8 +141,9 @@ readings (energy per interval, `KWH`), labelled or not, into average power per I
 `settle` or `accuracy`. Pass the event when the readings carry only its interval ids.
 
 Every reading must be exactly one ISP of the grid, and every ISP must have exactly one reading. A
-missing quarter is refused, never filled; so is a reading read twice. On an hourly grid, 0.0005 kWh
-is 0.5 W: refused with `Rounding::Exact`, 1 W rounded half away from zero.
+missing quarter is refused, never filled; so is a reading read twice. A `readingType` other than
+`DIRECT_READ`, `ESTIMATED` or `SUMMED` is refused too: a `FORECAST` is not a measurement. On an
+hourly grid, 0.0005 kWh is 0.5 W: refused with `Rounding::Exact`, 1 W rounded half away from zero.
 
 Applied to one envelope, these limits combine with every other: see
 [Limits and envelopes](@/docs/limits-and-envelopes.md).

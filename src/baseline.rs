@@ -6,8 +6,8 @@
 //! other party can recompute it and compare one [`Digest`].
 //!
 //! A method id never changes its meaning: `mbma@1` computes tomorrow exactly what it computed
-//! when a settlement named it. Divisions happen once, after summing, rounding half away from
-//! zero to the watt; that rounding is part of the id.
+//! when a settlement named it. Every division rounds half away from zero to the watt, after
+//! summing; where each method divides is on its card and part of the id.
 //!
 //! | Id | Baseline is |
 //! |---|---|
@@ -117,7 +117,7 @@ pub struct MethodCard {
     pub gaming: &'static [(&'static str, &'static str)],
 }
 
-const ROUNDING: &str = "one division per ISP after summing, half away from zero to the watt";
+const ROUNDING: &str = "one division, after summing, half away from zero to the watt";
 
 static CARDS: [MethodCard; 4] = [
     MethodCard {
@@ -174,9 +174,12 @@ static CARDS: [MethodCard; 4] = [
     MethodCard {
         id: MethodId::XofY1,
         summary: "The mean of the X highest of Y comparable days, optionally adjusted to the day.",
-        formula: "rank the Y days by total consumption over the event ISPs (ties: later date first); baseline(isp) = round(Σ over the X highest days of day(isp) / X); then the adjustment",
+        formula: "rank the Y days by total consumption over the event ISPs, feed-in counting as negative (ties: later date first); baseline(isp) = round(Σ over the X highest days of day(isp) / X); then the adjustment",
         parameters: &[
-            ("x", "how many of the highest days are averaged; 1 ≤ x ≤ y"),
+            (
+                "x",
+                "how many of the highest days are averaged; 1 ≤ x ≤ y. On a site that feeds in these are the days with the least feed-in, so x < y understates curtailment; x = y ranks nothing",
+            ),
             (
                 "y",
                 "how many comparable days are given, already filtered by the caller (day type, no event, no holiday); at most 366",
@@ -186,7 +189,7 @@ static CARDS: [MethodCard; 4] = [
                 "none; additive {window, gap, cap}: shift by round(Σ(actual − baseline) / window) over the window ISPs ending gap ISPs before the event, within ±cap; ratio {window, gap, cap_percent}: scale by Σ actual / Σ baseline over that window, within 1 ± cap_percent %",
             ),
         ],
-        rounding: ROUNDING,
+        rounding: "half away from zero to the watt, up to twice per ISP: the mean of the X days; then the additive shift once (from the rounded means) before the cap, or the rounded mean × the capped ratio",
         fits: "household and commercial loads; PJM, CAISO, NYISO and Elia run variants",
         gaming: &[
             (

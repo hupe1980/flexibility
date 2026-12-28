@@ -2,7 +2,8 @@
 
 use flexibility::LevelBroken;
 use flexibility::jiff::tz::TimeZone;
-use pyo3::exceptions::PyTypeError;
+use pyo3::IntoPyObjectExt;
+use pyo3::exceptions::{PyNotImplementedError, PyTypeError};
 use pyo3::prelude::*;
 
 use crate::grid::{Grid, IspLabel, Window, timestamp};
@@ -321,8 +322,8 @@ impl Aggregate {
         EnergyEnvelope(self.0.envelope().clone())
     }
 
-    /// Whether every pool plan inside it has a split the devices can follow. If not, check a
-    /// split with `pool.check_split` before offering it.
+    /// Whether every pool plan inside it has a split the devices can follow. If not, decide
+    /// a plan with `pool.find_split` before offering it.
     #[getter]
     fn is_exact(&self) -> bool {
         self.0.is_exact()
@@ -492,6 +493,132 @@ fn check_split(
     })
 }
 
+/// Why no split of a pool plan exists.
+#[pyclass(frozen, module = "flexibility")]
+pub(crate) struct Obstacle {
+    inner: flexibility::pool::Obstacle,
+    zone: TimeZone,
+}
+
+/// The fields of the two obstacles that name ISPs.
+type Bound3<'a> = (
+    &'a [std::ops::RangeInclusive<u32>],
+    flexibility::Energy,
+    flexibility::Energy,
+);
+
+impl Obstacle {
+    fn energies(&self) -> Option<Bound3<'_>> {
+        use flexibility::pool::Obstacle as O;
+        match &self.inner {
+            O::TooMuch {
+                isps,
+                planned,
+                most: bound,
+            }
+            | O::TooLittle {
+                isps,
+                planned,
+                least: bound,
+            } => Some((isps, *planned, *bound)),
+            _ => None,
+        }
+    }
+}
+
+#[pymethods]
+impl Obstacle {
+    /// `device`, `too_much` or `too_little`.
+    #[getter]
+    fn kind(&self) -> PyResult<&'static str> {
+        use flexibility::pool::Obstacle as O;
+        match &self.inner {
+            O::Device { .. } => Ok("device"),
+            O::TooMuch { .. } => Ok("too_much"),
+            O::TooLittle { .. } => Ok("too_little"),
+            other => Err(PyNotImplementedError::new_err(other.to_string())),
+        }
+    }
+
+    /// For `device`: the index of the device that has no plan of its own.
+    #[getter]
+    fn device(&self) -> Option<usize> {
+        match &self.inner {
+            flexibility::pool::Obstacle::Device { index, .. } => Some(*index),
+            _ => None,
+        }
+    }
+
+    /// For `device`: the first ISP after which no level it can reach is allowed.
+    #[getter]
+    fn after(&self) -> Option<IspLabel> {
+        match &self.inner {
+            flexibility::pool::Obstacle::Device { after, .. } => {
+                Some(IspLabel::new(*after, &self.zone))
+            }
+            _ => None,
+        }
+    }
+
+    /// The numbers of the ISPs that rule every split out together; empty for `device`.
+    #[getter]
+    fn isps(&self) -> Vec<u32> {
+        self.energies()
+            .map(|(isps, ..)| isps.iter().cloned().flatten().collect())
+            .unwrap_or_default()
+    }
+
+    /// The energy the plan takes in those ISPs.
+    #[getter]
+    fn planned(&self) -> Option<Energy> {
+        self.energies().map(|(_, planned, _)| Energy(planned))
+    }
+
+    /// The most (`too_much`) or the least (`too_little`) the devices can take there together.
+    #[getter]
+    fn possible(&self) -> Option<Energy> {
+        self.energies().map(|(.., bound)| Energy(bound))
+    }
+
+    fn __str__(&self) -> String {
+        self.inner.to_string()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("<Obstacle {}>", self.inner)
+    }
+}
+
+/// One plan per device that sums to the `pool` plan and fits every device, or the `Obstacle`
+/// that rules every split out.
+#[pyfunction]
+fn find_split<'py>(
+    py: Python<'py>,
+    pool: &Schedule,
+    devices: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let devices = devices
+        .try_iter()?
+        .map(|d| energy_envelope(&d?, "devices").map(|d| d.get().0.clone()))
+        .collect::<PyResult<Vec<_>>>()?;
+    let refs: Vec<_> = devices.iter().collect();
+    match py
+        .detach(|| flexibility::pool::find_split(&pool.0, &refs))
+        .or_refuse()?
+    {
+        flexibility::pool::Split::Found(plans) => plans
+            .into_iter()
+            .map(Schedule)
+            .collect::<Vec<_>>()
+            .into_bound_py_any(py),
+        flexibility::pool::Split::Impossible(inner) => Obstacle {
+            inner,
+            zone: pool.0.series().grid().zone().clone(),
+        }
+        .into_bound_py_any(py),
+    }
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Level>()?;
     m.add_class::<EnergyEnvelope>()?;
@@ -500,7 +627,9 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Aggregate>()?;
     m.add_class::<SplitReport>()?;
     m.add_class::<SumMismatch>()?;
+    m.add_class::<Obstacle>()?;
     m.add_function(wrap_pyfunction!(aggregate, m)?)?;
     m.add_function(wrap_pyfunction!(check_split, m)?)?;
+    m.add_function(wrap_pyfunction!(find_split, m)?)?;
     Ok(())
 }

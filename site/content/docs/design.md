@@ -4,6 +4,7 @@ description = "What the crate guarantees and why: pure functions, exact integers
 weight = 100
 
 [extra]
+seo_title = "Design: exact, replayable flexibility settlement"
 group = "Reference"
 +++
 
@@ -68,11 +69,13 @@ shadows. Every baseline records its derivation and the digests of its inputs. Ev
 has a canonical text and a digest both sides compute, and `diff` names the first thing two
 settlements disagree on.
 
-## Check, never solve
+## Decide, never optimise
 
-The crate checks: does a plan fit, did delivery meet the order, is a received message
-consistent. It does not optimise. Finding a schedule, choosing offers or splitting a pool's
-order across devices has many right answers and belongs to the caller. A check has one.
+The crate answers questions with one right answer: does a plan fit, can a pool follow it, did
+delivery meet the order, is a received message consistent. It does not optimise. Choosing a
+schedule, an offer or the best split of a pool's plan depends on price, wear and fairness, and
+belongs to the caller. [`pool::find_split`](@/docs/storage-and-pools.md#can-the-pool-follow-this-plan)
+returns a split because one exists, not because it is the best.
 
 ## What it does not do
 

@@ -5,7 +5,7 @@
 use flexibility::cls::{
     self,
     wire::{
-        engine::Evidence,
+        engine::{Evidence, Stamp},
         wire::{Message, Payload},
     },
 };
@@ -31,13 +31,32 @@ fuzz_target!(|json: &[u8]| {
             assert_eq!(cls::limits(&control, start, end, &by).unwrap(), [cap]);
         }
     } else if let Some(records) = read(serde_json::from_slice::<Vec<Evidence>>(json)) {
-        let held = cls::in_force(&records, end, "dso.example");
-        let reversed = cls::in_force(records.iter().rev(), end, "dso.example");
+        let exported = export(&records, end.as_second());
+        let held = cls::in_force(&records, exported, end, "dso.example");
+        let reversed = cls::in_force(records.iter().rev(), exported, end, "dso.example");
         // Which of two faults is named first may differ; whether there is one may not.
         assert_eq!(held.as_ref().ok(), reversed.as_ref().ok());
         one_at_a_time(&read(held).unwrap_or_default());
+        let mut corrected = records;
+        cls::correct_clock(&mut corrected, exported);
+        one_at_a_time(&cls::in_force(&corrected, exported, end, "dso.example").unwrap_or_default());
     }
 });
+
+/// The stamp of an export at `end`, on the clock of the last stamp in the records.
+fn export(records: &[Evidence], end: i64) -> Stamp {
+    let stamps = records
+        .iter()
+        .flat_map(|r| [Some(r.received), r.dispatched, r.completed]);
+    let last = stamps.flatten().max_by_key(|s| (s.run, s.tick));
+    let last = last.unwrap_or(Stamp { at: end, run: 1, tick: 0 });
+    let left = u64::try_from(end.saturating_sub(last.at)).unwrap_or(0);
+    Stamp {
+        at: end.max(last.at),
+        run: last.run,
+        tick: last.tick.saturating_add(left),
+    }
+}
 
 /// A device holds at most one cap per direction.
 fn one_at_a_time(held: &[Limit]) {

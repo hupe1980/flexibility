@@ -24,7 +24,7 @@
 //! - An [`EnergyEnvelope`] adds bounds on a stored [`Level`] (a car's departure energy, a
 //!   battery's capacity) and gives a device's
 //!   [steady headroom](EnergyEnvelope::steady_headroom) over a window; [`pool`] sums devices,
-//!   says whether the result is exact, and checks a split.
+//!   says whether the result is exact, and finds a split of a plan or says why there is none.
 //! - A [`DeviationEnvelope`] is what a flexibility request asks for: [`Band`]s on the deviation
 //!   from a baseline, against which an offer's [`Misfit`]s are listed.
 //!
@@ -51,7 +51,7 @@
 //! | `openadr` | OpenADR 3 | import and export capacity limits, both ways; usage reports |
 //! | `csip` | CSIP-AUS (IEEE 2030.5) | dynamic operating envelopes at the connection point |
 //! | `iec104` | IEC 60870-5-104 | active-power set points, types 48–50, both ways |
-//! | `cls` | CLS.EEDI | control-box limits and failsafes, both ways |
+//! | `cls` | CLS.EEDI | control-box limits and failsafes, both ways; delivery evidence as the caps in force |
 //! | `metering` | German metering rules | the § 14a minimum, Lastgang energy as power |
 //!
 //! ## Guarantees
@@ -104,6 +104,7 @@ pub mod csip;
 #[cfg(feature = "eebus")]
 pub mod eebus;
 mod error;
+mod flow;
 mod grid;
 #[cfg(feature = "iec104")]
 pub mod iec104;

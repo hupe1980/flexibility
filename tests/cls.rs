@@ -8,8 +8,8 @@ use flexibility::cls::{self, wire};
 use flexibility::jiff::Timestamp;
 use flexibility::{Envelope, Error, Guarantee, Limit, Provenance, Window, kw, w};
 use proptest::prelude::*;
-use wire::engine::{Clock, ControlPath, DeviceEvent, Evidence, LocalDevice, Outcome};
-use wire::wire::{Control, Limit as WireLimit, Message, Power as Directions};
+use wire::engine::{Clock, ControlPath, DeviceEvent, Evidence, LocalDevice, Outcome, Stamp};
+use wire::wire::{Control, Limit as WireLimit, Message, Power as Directions, UseCase};
 
 fn control(json: &str) -> Control {
     serde_json::from_str(json).unwrap()
@@ -107,14 +107,14 @@ fn what_cls_cannot_carry_is_refused() {
 /// direction, watts, active, duration, accepted.
 type Step = (u8, u8, bool, u16, bool, Option<u16>, bool);
 
-/// Drives the controls through cls-eedi's own device; returns its evidence and, for every
-/// second, the active limits it reports.
-fn drive(steps: &[Step]) -> (Vec<Evidence>, Vec<[Option<i64>; 2]>) {
+/// Drives the controls through cls-eedi's own device; returns its evidence, the moment
+/// of the export and, for every second, the active limits it reports.
+fn drive(steps: &[Step]) -> (Vec<Evidence>, Stamp, Vec<[Option<i64>; 2]>) {
     let mut now = 0;
     let clock = |s: u64| Clock::new(1_796_140_800 + i64::try_from(s).unwrap(), s);
-    let mut device = LocalDevice::new(ControlPath::Gateway, "pump", "edge", false, 64);
+    let mut device = LocalDevice::new(ControlPath::Gateway, "pump", "edge");
     device
-        .capabilities("caps", vec!["lpc".into(), "lpp".into()], clock(0))
+        .capabilities("caps", vec![UseCase::Lpc, UseCase::Lpp], clock(0))
         .unwrap();
     let mut held = Vec::new();
     let mut advance = |device: &mut LocalDevice, now: &mut u64, by: u8| {
@@ -158,7 +158,171 @@ fn drive(steps: &[Step]) -> (Vec<Evidence>, Vec<[Option<i64>; 2]>) {
         device.complete(&id, outcome, clock(now)).unwrap();
     }
     advance(&mut device, &mut now, 60);
-    (device.evidence().collect(), held)
+    let exported = device.stamp(clock(now)).unwrap();
+    (device.evidence().collect(), exported, held)
+}
+
+const T0: i64 = 1_796_140_800;
+
+fn new_device() -> LocalDevice {
+    LocalDevice::new(ControlPath::Gateway, "pump", "edge").with_capacity(4)
+}
+
+/// A device that serves consumption limits, started at `clock`.
+fn started(clock: Clock) -> LocalDevice {
+    let mut device = new_device();
+    device
+        .capabilities("caps", vec![UseCase::Lpc], clock)
+        .unwrap();
+    device
+}
+
+/// A consumption limit accepted at once.
+fn accept(device: &mut LocalDevice, id: &str, watts: i64, seconds: Option<u32>, clock: Clock) {
+    let mut limit = WireLimit::active(watts);
+    limit.duration = seconds;
+    let message = Message::new(
+        id,
+        "operator",
+        Control::limits(Directions::consumption(limit)),
+    );
+    device.receive("pump", &message, "reply", clock).unwrap();
+    device.complete(id, Outcome::Accepted, clock).unwrap();
+}
+
+/// The caps as (from, until, watts), in seconds after `T0`; or the field refused.
+fn read(records: &[Evidence], exported: Stamp, until: i64) -> Result<Vec<(i64, i64, i64)>, String> {
+    let end = Timestamp::from_second(T0 + until).unwrap();
+    match cls::in_force(records, exported, end, "dso.example") {
+        Ok(caps) => Ok(caps
+            .iter()
+            .map(|c| {
+                let w = c.window();
+                let max = c.bounds().max().unwrap().watts();
+                (w.from().as_second() - T0, w.until().as_second() - T0, max)
+            })
+            .collect()),
+        Err(flexibility::Error::Unrepresentable { field, .. }) => Err(field.into()),
+        Err(other) => panic!("{other}"),
+    }
+}
+
+/// Two caps, 600 s apart, and an export 600 s later. The wall clock is corrected by `step`
+/// before the second cap or before the export; the device runs on.
+#[test]
+fn a_corrected_clock_is_refused_until_it_is_accounted_for() {
+    let run = |steps: [i64; 3]| {
+        let clock = |i: usize| {
+            let s = 600 * u32::try_from(i).unwrap();
+            Clock::new(T0 + i64::from(s) + steps[i], u64::from(s))
+        };
+        let mut device = started(clock(0));
+        accept(&mut device, "a", 4_200, Some(900), clock(0));
+        accept(&mut device, "b", 8_000, Some(300), clock(1));
+        let exported = device.stamp(clock(2)).unwrap();
+        (device.evidence().collect::<Vec<_>>(), exported)
+    };
+    let (records, exported) = run([0, 0, 0]);
+    let truth = vec![(0, 600, 4_200), (600, 900, 8_000)];
+    assert_eq!(read(&records, exported, 1_200), Ok(truth.clone()));
+
+    for step in [-3_600, -60, -2, 2, 60, 3_600] {
+        // Wrong at first, right from the second cap on, or only at the export.
+        for (steps, field) in [([step, 0, 0], "received"), ([step, step, 0], "exported")] {
+            let (mut records, exported) = run(steps);
+            assert_eq!(
+                read(&records, exported, 1_200),
+                Err(field.into()),
+                "{steps:?}"
+            );
+            cls::correct_clock(&mut records, exported);
+            assert_eq!(
+                read(&records, exported, 1_200),
+                Ok(truth.clone()),
+                "{steps:?}"
+            );
+        }
+    }
+    // Rounding of two clocks read in whole seconds.
+    for step in [-1, 1] {
+        let (records, exported) = run([0, step, 0]);
+        let caps = read(&records, exported, 1_200).unwrap();
+        assert_eq!(caps[1], (600 + step, 900 + step, 8_000));
+        assert_eq!(caps[0].1, caps[1].0);
+    }
+}
+
+/// A restart does not hide a cap, and only a clock set back while the device was off shows.
+#[test]
+fn records_from_before_a_restart_are_read_with_those_after() {
+    let run = |step: i64| {
+        let mut device = started(Clock::new(T0, 50));
+        accept(&mut device, "a", 4_200, Some(3_600), Clock::new(T0, 50));
+        let saved = device.checkpoint(Clock::new(T0 + 100, 150)).unwrap();
+        // Off for 200 s, back with a new steady clock.
+        let mut device = new_device()
+            .restore(&saved, Clock::new(T0 + 300 + step, 7))
+            .unwrap();
+        accept(
+            &mut device,
+            "b",
+            8_000,
+            None,
+            Clock::new(T0 + 400 + step, 107),
+        );
+        let exported = device.stamp(Clock::new(T0 + 1_000 + step, 707)).unwrap();
+        (device.evidence().collect::<Vec<_>>(), exported)
+    };
+    let (records, exported) = run(0);
+    assert_eq!((records[0].received.run, records[1].received.run), (1, 2));
+    assert_eq!(
+        read(&records, exported, 1_000),
+        Ok(vec![(0, 400, 4_200), (400, 1_000, 8_000)])
+    );
+    let (mut records, exported) = run(-280);
+    assert_eq!(read(&records, exported, 700), Err("received".into()));
+    // The steady seconds of another run say nothing about this one.
+    let before = records.clone();
+    cls::correct_clock(&mut records, exported);
+    assert_eq!(records, before);
+}
+
+/// The export says how far the records reach.
+#[test]
+fn nothing_is_claimed_past_the_export() {
+    let mut device = started(Clock::new(T0, 0));
+    accept(&mut device, "a", 4_200, None, Clock::new(T0, 0));
+    let early = device.stamp(Clock::new(T0, 0)).unwrap();
+    let exported = device.stamp(Clock::new(T0 + 600, 600)).unwrap();
+    let mut records: Vec<_> = device.evidence().collect();
+    assert_eq!(read(&records, exported, 600), Ok(vec![(0, 600, 4_200)]));
+    assert_eq!(read(&records, exported, 601), Err("exported".into()));
+    accept(&mut device, "b", 8_000, None, Clock::new(T0 + 700, 700));
+    records = device.evidence().collect();
+    assert_eq!(read(&records, exported, 600), Err("exported".into()));
+    assert_eq!(read(&records[..1], early, 0), Ok(vec![]));
+}
+
+/// A full device drops its oldest answered records. What is left reads on its own; put
+/// together with an export that ends too early, the gap is refused.
+#[test]
+fn records_a_full_device_dropped_are_missing_not_guessed() {
+    let mut device = started(Clock::new(T0, 0));
+    let mut early = Vec::new();
+    for i in 0..8u8 {
+        let clock = Clock::new(T0 + i64::from(i), u64::from(i));
+        accept(&mut device, &format!("r{i}"), 1_000, None, clock);
+        if i == 1 {
+            early = device.evidence().collect();
+        }
+    }
+    let exported = device.stamp(Clock::new(T0 + 100, 100)).unwrap();
+    let late: Vec<_> = device.evidence().collect();
+    let numbers: Vec<_> = late.iter().map(|e| e.sequence).collect();
+    assert_eq!(numbers, [5, 6, 7, 8]);
+    assert_eq!(read(&late, exported, 100).unwrap().len(), 4);
+    let gap = [early, late].concat();
+    assert_eq!(read(&gap, exported, 100), Err("sequence".into()));
 }
 
 proptest! {
@@ -171,11 +335,11 @@ proptest! {
             0..20,
         )
     ) {
-        let (evidence, held) = drive(&steps);
+        let (evidence, exported, held) = drive(&steps);
         let second = |s: usize| {
             Timestamp::from_second(1_796_140_800 + i64::try_from(s).unwrap()).unwrap()
         };
-        let caps = cls::in_force(&evidence, second(held.len()), "dso.example").unwrap();
+        let caps = cls::in_force(&evidence, exported, second(held.len()), "dso.example").unwrap();
         for (s, expected) in held.iter().enumerate() {
             let t = second(s);
             let now: Vec<_> = caps

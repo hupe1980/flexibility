@@ -6,6 +6,58 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-28
+
+### Security
+
+- `eebus` 0.22, re-exported as `eebus::wire`: versions before 0.20 accept a peer that claims another
+  peer's identity. The converters do not use that code; an application that connects through the
+  re-export must upgrade.
+- `openadr` 0.16, re-exported as `openadr::wire`: fixes in its VTN, VEN and client, which this crate
+  does not enable.
+- A displayed `Provenance` escapes control and text-direction characters, so a name in a received
+  message cannot rewrite a terminal or a log line.
+
+### Added
+
+- `pool::find_split(&plan, &devices)`: one plan per device that follows a pool plan, power and stored
+  energy both, or the `Obstacle` that rules every split out. In Python: `pool.find_split`.
+- `cls::correct_clock(&mut records, right)`: puts evidence on the device's clock as it was at a moment
+  known to be right.
+- `Settlement::delivered_up` and `Settlement::delivered_down`: delivered energy per direction, in
+  Python too. Receipts and digests are unchanged.
+
+### Changed
+
+- **Breaking:** Rust 1.89 is required.
+- **Breaking:** the re-exported protocol crates are `eebus` 0.22, `openadr` 0.16, `cls-eedi` 0.7,
+  `ieee2030-5` 0.3, `uftp` 0.5, `s2-kit` 0.9 and `iec60870` 0.7.
+- **Breaking:** `cls::in_force(records, exported, until, issuer)` takes the moment of the export
+  (`LocalDevice::stamp`). Evidence with a corrected clock and an `until` after the export are refused.
+  Evidence JSON written by `cls-eedi` before 0.7 is not read.
+- **Breaking:** `csip::envelope(events, overlap, defaults, grid, provenance)` takes an `Overlap`:
+  whether a displaced control resumes. `Overlap::Displace` is the earlier behaviour. Pass one site's
+  controls; of two with equal primacy and creation time the greater mRID wins.
+- **Breaking:** `uftp::settlement` refuses a settlement that lacks an ISP of the order, or whose ordered
+  power is not the order's.
+- **Breaking:** `openadr::usage` refuses a `readingType` other than `DIRECT_READ`, `ESTIMATED` or
+  `SUMMED`; a `FORECAST` was read as metered power.
+- `openadr::limits`: an event cancelled with `PT0S` sets no limits, and a label only the programme
+  describes divides a cap of several values.
+
+### Fixed
+
+- `openadr::limits`, in Python too: a cap after an interval with `randomizeStart` was held too briefly,
+  and a cap that a VEN may move into the window was left out. An open-ended cap no longer reaches past
+  the window.
+- `csip::envelope`: a running control ended early when its replacement was itself displaced before it
+  started. 10 000 controls take milliseconds; the time grew with about the cube of their number.
+- Python: `uftp.check` and `uftp.compare` refuse two items or options of one reference; the second could
+  hide a wrong one.
+- Python: a `Decimal` such as `1e999999999` is refused without being written out in full.
+- `flexibility inspect` shows both directions of a two-way order, with `delivered_up_ws` and
+  `delivered_down_ws` in its JSON.
+
 ## [0.11.0] - 2026-12-24
 
 ### Added
@@ -218,7 +270,8 @@ The first release.
 - `Error` with a `hint()` for every refusal. No clock, I/O or floating-point arithmetic. MSRV 1.88
   for every feature.
 
-[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexibility/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/hupe1980/flexibility/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/hupe1980/flexibility/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/hupe1980/flexibility/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/hupe1980/flexibility/compare/v0.8.0...v0.9.0

@@ -251,3 +251,22 @@ def test_accuracy() -> None:
     with pytest.raises(fx.Error) as refused:
         accuracy.score([])
     assert refused.value.kind == "no_data"
+
+
+def test_delivery_in_both_directions_does_not_read_as_none(day: fx.Grid) -> None:
+    grid = day.slice(1, 2)
+    plan = fx.Schedule(
+        fx.PowerSeries.filled(grid, "5 kW"), fx.Provenance("agr.example", "plan", grid.start)
+    )
+    s = fx.settle(
+        fx.baseline.dprognosis(plan, fx.Window(grid.start, grid.end)),
+        fx.PowerSeries(grid, ["2 kW", "8 kW"]),
+        fx.DeviationSeries(grid, ["-3 kW", "3 kW"]),
+        measured_at=CONNECTION,
+    )
+    assert (s.delivered, s.delivered_up, s.delivered_down) == (
+        fx.kwh(0),
+        fx.kwh("0.75"),
+        fx.kwh("-0.75"),
+    )
+    assert "delivered 750 Wh and -750 Wh" in str(s)

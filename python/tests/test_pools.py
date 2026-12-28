@@ -134,3 +134,42 @@ def test_band_requires_a_disposition() -> None:
     with pytest.raises(fx.Error) as refused:
         fx.Band(fx.Deviation("-1 kW"), fx.Deviation("-3 kW"), disposition="requested")
     assert refused.value.kind == "inverted_band"
+
+
+def test_find_split(night: fx.Grid) -> None:
+    all_night = fx.Window(night.start, night.end)
+    cpo = fx.Provenance("emob.example", "charger-11kW", night.start)
+    charger = fx.Envelope.unbounded(night).apply(fx.Limit.band(all_night, fx.kw(0), fx.kw(11), cpo))
+    anna = car(night, charger, "departure-anna", fx.kwh(30))
+    ben = car(night, charger, "departure-ben", fx.kwh(20))
+
+    def flat(power: str) -> fx.Schedule:
+        return fx.Schedule(
+            fx.PowerSeries.filled(night, power), fx.Provenance("cpo.example", "plan", night.start)
+        )
+
+    plans = pool.find_split(flat("8 kW"), [anna, ben])
+    assert isinstance(plans, list)
+    assert pool.check_split(flat("8 kW"), list(zip([anna, ben], plans, strict=True))).fits
+
+    why = pool.find_split(flat("7 kW"), [anna, ben])
+    assert isinstance(why, pool.Obstacle)
+    assert str(why) == "ISPs 1–28: the plan takes 49 kWh, the devices at least 50 kWh"
+    assert (why.kind, why.isps, why.planned, why.possible) == (
+        "too_little",
+        list(range(1, 29)),
+        fx.kwh(49),
+        fx.kwh(50),
+    )
+    assert why.device is None and why.after is None
+
+    far = car(night, charger, "departure-far", fx.kwh(80))
+    why = pool.find_split(flat("8 kW"), [anna, far])
+    assert isinstance(why, pool.Obstacle)
+    assert (why.kind, why.device, why.isps, why.planned) == ("device", 1, [], None)
+    assert why.after is not None and why.after.isp == 28
+
+    with pytest.raises(TypeError, match="an EnergyEnvelope, got int"):
+        pool.find_split(flat("8 kW"), [1])  # type: ignore[list-item]
+    with pytest.raises(fx.Error, match="at least one device"):
+        pool.find_split(flat("8 kW"), [])

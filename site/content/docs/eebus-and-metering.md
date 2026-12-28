@@ -4,6 +4,7 @@ description = "EEBUS LPC and LPP limits, failsafes and nominal maximum as exact 
 weight = 95
 
 [extra]
+seo_title = "EEBUS LPC and LPP limits and the § 14a minimum"
 group = "Protocols"
 +++
 
@@ -13,7 +14,7 @@ draw, computed from its devices; and the **meter data** that settles what happen
 bring them into this crate's shapes.
 
 ```toml
-flexibility = { version = "0.11", features = ["eebus", "metering"] }
+flexibility = { version = "0.12", features = ["eebus", "metering"] }
 ```
 
 ## EEBUS limits (`eebus`)

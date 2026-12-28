@@ -4,6 +4,7 @@ description = "Score a baseline method on non-event days: bias, RMSE and relativ
 weight = 80
 
 [extra]
+seo_title = "Baseline accuracy: bias, RMSE and RRMSE"
 group = "Baselines and settlement"
 +++
 

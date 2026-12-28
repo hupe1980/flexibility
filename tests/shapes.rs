@@ -332,3 +332,25 @@ fn a_violation_reads_as_a_sentence() {
         "ISP 69 (17:00–17:15 +01:00): 7.4 kW above max 4.2 kW set by dso.example order-42"
     );
 }
+
+/// audit-and-harden/SR-006: a name from a message cannot move the cursor, hide or reorder text.
+#[test]
+fn sr_032_006_a_displayed_provenance_escapes_control_characters() {
+    let raw = "evil\u{1b}[2K\nISP 1 ok\u{202e}";
+    let who = flexibility::Provenance::new(raw, "a\tb", day().start());
+    assert_eq!(
+        who.to_string(),
+        "evil\\u{1b}[2K\\u{a}ISP 1 ok\\u{202e} a\\u{9}b"
+    );
+    assert_eq!(who.issuer(), raw);
+    let limit = Limit::consumption_cap(win(17, 0, 19, 0), w(1), who);
+    let env = Envelope::unbounded(day()).apply(&limit).unwrap();
+    let plan = Schedule::new(Series::filled(day(), w(2)), agr());
+    let broken = plan.check(&env).unwrap();
+    assert_eq!(broken.len(), 8);
+    for v in broken {
+        assert!(!v.to_string().contains(char::is_control));
+    }
+    let ordinary = flexibility::Provenance::new("Stadtwerke Köln", "Auftrag 7", day().start());
+    assert_eq!(ordinary.to_string(), "Stadtwerke Köln Auftrag 7");
+}

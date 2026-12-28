@@ -4,6 +4,7 @@ description = "Caps over a window, envelopes that only get stricter, provenance 
 weight = 40
 
 [extra]
+seo_title = "Power limits and operating envelopes"
 group = "Shapes"
 +++
 
@@ -95,8 +96,8 @@ assert_eq!(violations[0].source, dso);
 ISP 69 (17:00–17:15 +01:00): 7.4 kW above max 4.2 kW set by dso.example flex-order-42
 ```
 
-An empty vector means the plan fits. The crate [checks plans; it does not find
-them](@/docs/design.md#check-never-solve).
+An empty vector means the plan fits. The crate [checks plans; it does not choose
+them](@/docs/design.md#decide-never-optimise).
 
 ## Checking a measurement: was the limit kept? {#was-the-limit-kept}
 

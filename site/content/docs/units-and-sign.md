@@ -4,6 +4,7 @@ description = "Power in whole watts with consumption positive, compile-time lite
 weight = 20
 
 [extra]
+seo_title = "Power units and sign convention"
 group = "Start"
 +++
 

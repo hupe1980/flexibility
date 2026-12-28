@@ -40,7 +40,7 @@ use crate::{Error, Limit, Power, Provenance, Window};
 /// The `cls-eedi` crate this feature maps to.
 pub use ::cls_eedi as wire;
 
-use wire::engine::Evidence;
+use wire::engine::{Evidence, Stamp};
 use wire::wire::{Control, Limit as WireLimit, Power as Directions};
 
 const PROTOCOL: &str = "CLS.EEDI";
@@ -141,7 +141,8 @@ pub fn limits(
 }
 
 /// The caps a device's equipment held until `until`, from its delivery evidence in any order
-/// (`LocalDevice::evidence`, or the JSON a control box or gateway exported).
+/// (`LocalDevice::evidence`, or the JSON a control box or gateway exported) and the moment of the
+/// export (`LocalDevice::stamp`).
 ///
 /// Records are not limits of their own: in an [`Envelope`](crate::Envelope) the strictest would
 /// win over a cap the operator had since loosened. A control holds from the instant the equipment
@@ -151,8 +152,13 @@ pub fn limits(
 ///
 /// A device numbers its records without gaps (`sequence`). That order counts, also within one
 /// second, and a number missing between two records is refused. What came before the first record
-/// or after the last does not show. Records are unsigned, and a failsafe setting in them does not
-/// say when the equipment fell back to it.
+/// does not show, and a device forgets its oldest records: export them in time. Records are
+/// unsigned, and a failsafe setting in them does not say when the equipment fell back to it.
+///
+/// Caps are on the device's wall clock. Each stamp also counts steady seconds, so a clock that was
+/// corrected between two stamps shows, and is refused: see [`correct_clock`]. A difference of one
+/// second, one more per restart, and 100 millionths of the time between is rounding and drift. A
+/// clock that was wrong all along, or corrected while the device was off, does not show.
 ///
 /// Each cap's provenance is `issuer`, the request id and the instant of receipt. Caps are
 /// ordered by start, consumption first.
@@ -160,18 +166,21 @@ pub fn limits(
 /// ```
 /// use flexibility::cls;
 /// use flexibility::{Window, kw};
-/// use cls::wire::engine::Evidence;
+/// use cls::wire::engine::{Evidence, Stamp};
 /// # use flexibility::jiff::Timestamp;
 /// // 4.2 kW for an hour; half an hour later 8 kW, until further notice.
 /// let records: Vec<Evidence> = serde_json::from_str(r#"[
-///   {"path": "gateway", "route": "site-7", "sequence": 1, "requestId": "a",
-///    "receivedAt": 1796140800, "completedAt": 1796140800, "errorNumber": 0,
+///   {"path": "gateway", "route": "site-7", "sequence": 1, "requestId": "a", "errorNumber": 0,
+///    "received": {"at": 1796140800, "run": 1, "tick": 60},
+///    "completed": {"at": 1796140800, "run": 1, "tick": 60},
 ///    "limits": {"consumption": {"value": 4200, "active": true, "duration": 3600}}},
-///   {"path": "gateway", "route": "site-7", "sequence": 2, "requestId": "b",
-///    "receivedAt": 1796142600, "completedAt": 1796142600, "errorNumber": 0,
+///   {"path": "gateway", "route": "site-7", "sequence": 2, "requestId": "b", "errorNumber": 0,
+///    "received": {"at": 1796142600, "run": 1, "tick": 1860},
+///    "completed": {"at": 1796142600, "run": 1, "tick": 1860},
 ///    "limits": {"consumption": {"value": 8000, "active": true}}}]"#)?;
+/// let exported: Stamp = serde_json::from_str(r#"{"at": 1796148000, "run": 1, "tick": 7260}"#)?;
 /// let t = |s: &str| s.parse::<Timestamp>();
-/// let caps = cls::in_force(&records, t("2026-12-01T18:00:00Z")?, "dso.example")?;
+/// let caps = cls::in_force(&records, exported, t("2026-12-01T18:00:00Z")?, "dso.example")?;
 /// assert_eq!(caps[0].window(), Window::new(t("2026-12-01T16:00:00Z")?, t("2026-12-01T16:30:00Z")?)?);
 /// assert_eq!(caps[1].window(), Window::new(t("2026-12-01T16:30:00Z")?, t("2026-12-01T18:00:00Z")?)?);
 /// assert_eq!(caps[1].bounds().max(), Some(kw!(8)));
@@ -180,14 +189,23 @@ pub fn limits(
 ///
 /// # Errors
 /// [`Error::Unrepresentable`] naming the field: `sequence` for a missing number or one with two
-/// contents (an identical record counts once); `errorNumber` or `completedAt` for a limit whose
-/// outcome is not known yet; `completedAt` or `dispatchedAt` for times out of order; `route` for
-/// records of two devices; and what [`limits`] refuses.
+/// contents (an identical record counts once); `errorNumber` or `completed` for a limit whose
+/// outcome is not known yet; `received`, `dispatched`, `completed` or `exported` for a stamp out of
+/// order or the first one after a clock correction; `exported` also if it is before `until`; `route`
+/// for records of two devices; and what [`limits`] refuses.
 pub fn in_force<'a>(
     records: impl IntoIterator<Item = &'a Evidence>,
+    exported: Stamp,
     until: Timestamp,
     issuer: &str,
 ) -> Result<Vec<Limit>, Error> {
+    if instant("exported", exported.at)? < until {
+        return Err(refuse(
+            "exported",
+            &exported.at,
+            "is before the end of the period: later controls are not in the records",
+        ));
+    }
     let mut numbered: BTreeMap<u64, &Evidence> = BTreeMap::new();
     let mut route: Option<&str> = None;
     for record in records {
@@ -206,6 +224,8 @@ pub fn in_force<'a>(
             ));
         }
     }
+    steady(numbered.values().copied(), exported)?;
+
     let mut accepted = Vec::with_capacity(numbered.len());
     let mut missing = None;
     for (sequence, record) in numbered {
@@ -217,7 +237,7 @@ pub fn in_force<'a>(
             ));
         }
         // Cannot have held before `until`, whatever the equipment answers.
-        if instant("receivedAt", record.received_at)? >= until {
+        if instant("received", record.received.at)? >= until {
             missing = None;
             continue;
         }
@@ -244,11 +264,14 @@ pub fn in_force<'a>(
             .iter()
             .filter_map(|&(completed, record, limits)| Some((completed, record, of(limits)?)))
             .peekable();
+        // Rounding may put a later answer a second earlier; caps never overlap for it.
+        let mut from = i64::MIN;
         while let Some((completed, record, limit)) = controls.next() {
+            from = from.max(completed.at);
             let next = controls.peek().map(|&(completed, ..)| completed);
-            if next.is_some_and(|next| next < completed) {
+            if next.is_some_and(|next| !follows(next, completed)) {
                 return Err(refuse(
-                    "completedAt",
+                    "completed",
                     &record.request_id,
                     "is after that of the control that replaced it",
                 ));
@@ -257,17 +280,16 @@ pub fn in_force<'a>(
                 continue;
             }
             let p = active(field, limit)?;
-            let received = instant("receivedAt", record.received_at)?;
-            let from = instant("completedAt", completed)?;
+            let received = instant("received", record.received.at)?;
             let mut end = until;
             if let Some(seconds) = limit.duration {
                 end = end.min(expiry(received, seconds)?);
             }
             if let Some(replaced) = next {
-                end = end.min(instant("completedAt", replaced)?);
+                end = end.min(instant("completed", replaced.at)?);
             }
             // Expired before the equipment accepted it, replaced at once, or after `until`.
-            if let Ok(window) = Window::new(from, end) {
+            if let Ok(window) = Window::new(instant("completed", from)?, end) {
                 let provenance = Provenance::new(issuer, &*record.request_id, received);
                 caps.push(cap(field, window, p, &provenance)?);
             }
@@ -278,8 +300,106 @@ pub fn in_force<'a>(
     Ok(caps)
 }
 
-/// When the equipment answered, and what; refused while unknown or if the times contradict.
-fn outcome(record: &Evidence) -> Result<(i64, u64), Error> {
+/// Puts the times of `records` on the wall clock as it was set at `right`, a moment when it was
+/// known to be right. For evidence [`in_force`] refuses because the clock was corrected.
+///
+/// Only the device's steady seconds are used, so this reaches records of the same run alone. A
+/// record from before a restart keeps its times; read those with a stamp of their own run.
+///
+/// ```
+/// use flexibility::cls;
+/// use cls::wire::engine::{Evidence, Stamp};
+/// // An hour ahead when the cap arrived, right again ten minutes later.
+/// let mut records: Vec<Evidence> = serde_json::from_str(r#"[
+///   {"path": "gateway", "route": "site-7", "sequence": 1, "requestId": "a", "errorNumber": 0,
+///    "received": {"at": 1796144400, "run": 1, "tick": 0},
+///    "completed": {"at": 1796144400, "run": 1, "tick": 0},
+///    "limits": {"consumption": {"value": 4200, "active": true}}}]"#)?;
+/// let exported = Stamp { at: 1_796_141_400, run: 1, tick: 600 };
+/// let until = "2026-12-01T16:10:00Z".parse()?;
+/// assert!(cls::in_force(&records, exported, until, "dso.example").is_err());
+/// cls::correct_clock(&mut records, exported);
+/// let caps = cls::in_force(&records, exported, until, "dso.example")?;
+/// assert_eq!(caps[0].window().from(), "2026-12-01T16:00:00Z".parse()?);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn correct_clock(records: &mut [Evidence], right: Stamp) {
+    for record in records {
+        let answered = [&mut record.dispatched, &mut record.completed];
+        for stamp in answered.into_iter().flatten().chain([&mut record.received]) {
+            stamp.at = stamp.on_clock_of(right).unwrap_or(stamp.at);
+        }
+    }
+}
+
+/// Whether a device can have taken `later` after `earlier`; the wall clock says nothing here.
+fn follows(later: Stamp, earlier: Stamp) -> bool {
+    later.run >= earlier.run && later.tick >= earlier.tick
+}
+
+/// Refuses stamps out of order, and a wall clock that did not keep pace with the steady seconds.
+fn steady<'a>(records: impl Iterator<Item = &'a Evidence>, exported: Stamp) -> Result<(), Error> {
+    let mut stamps = Vec::new();
+    let mut last: Option<Stamp> = None;
+    for record in records {
+        let id = record.request_id.as_str();
+        if last.is_some_and(|last| !follows(record.received, last)) {
+            return Err(refuse(
+                "received",
+                &id,
+                "is before that of an earlier record",
+            ));
+        }
+        last = Some(record.received);
+        let mut before = record.received;
+        stamps.push((before, "received", id));
+        for (field, stamp) in [
+            ("dispatched", record.dispatched),
+            ("completed", record.completed),
+        ] {
+            let Some(stamp) = stamp else { continue };
+            if !follows(stamp, before) {
+                return Err(refuse(field, &id, "is before the step that led to it"));
+            }
+            before = stamp;
+            stamps.push((stamp, field, id));
+        }
+        if !follows(exported, before) {
+            return Err(refuse(
+                "exported",
+                &id,
+                "is a record taken after the export",
+            ));
+        }
+    }
+    stamps.push((exported, "exported", "the export"));
+    // Stable: of two stamps in one second, the export stays last.
+    stamps.sort_by_key(|(stamp, ..)| (stamp.run, stamp.tick));
+    for pair in stamps.windows(2) {
+        let ((a, ..), (b, field, id)) = (pair[0], pair[1]);
+        if !follows(b, a) {
+            return Err(refuse(
+                field,
+                &id,
+                "is before the last stamp of an earlier run",
+            ));
+        }
+        let steady = i128::from(b.tick - a.tick);
+        let wall = i128::from(b.at) - i128::from(a.at);
+        let allowed = 1 + i128::from(b.run - a.run) + steady / 10_000;
+        if (wall - steady).abs() > allowed {
+            return Err(refuse(
+                field,
+                &id,
+                "follows a correction of the device's clock; use correct_clock if one stamp is known to be right",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// When the equipment answered, and what; refused while unknown.
+fn outcome(record: &Evidence) -> Result<(Stamp, u64), Error> {
     let unknown = |field| {
         refuse(
             field,
@@ -288,24 +408,7 @@ fn outcome(record: &Evidence) -> Result<(i64, u64), Error> {
         )
     };
     let code = record.error_number.ok_or_else(|| unknown("errorNumber"))?;
-    let completed = record.completed_at.ok_or_else(|| unknown("completedAt"))?;
-    if completed < record.received_at {
-        return Err(refuse(
-            "completedAt",
-            &record.request_id,
-            "is before receivedAt",
-        ));
-    }
-    if record
-        .dispatched_at
-        .is_some_and(|d| d < record.received_at || completed < d)
-    {
-        return Err(refuse(
-            "dispatchedAt",
-            &record.request_id,
-            "is not between receivedAt and completedAt",
-        ));
-    }
+    let completed = record.completed.ok_or_else(|| unknown("completed"))?;
     Ok((completed, code))
 }
 

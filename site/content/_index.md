@@ -84,7 +84,15 @@ a = "Plan the consumption and feed-in fallbacks as caps of one length and check 
 
 [[extra.faq]]
 q = "How do I prove that a § 14a limit was kept?"
-a = "Read the control box's delivery evidence with cls::in_force: it returns the caps the equipment held, and when, and refuses an export with a missing record. Limit::check then compares each cap with the measured power, preferably per minute, and names every interval that broke it."
+a = "Read the control box's delivery evidence with cls::in_force: it returns the caps the equipment held, and when, and refuses evidence with a missing record or a corrected clock. Limit::check then compares each cap with the measured power, preferably per minute, and names every interval that broke it."
+
+[[extra.faq]]
+q = "Can a pool of batteries or cars follow a plan?"
+a = "pool::find_split decides it exactly, for power and stored energy together. It returns one plan per device in whole watts, or names the device or the quarter hours that rule every split out. In Python: pool.find_split."
+
+[[extra.faq]]
+q = "How are OpenADR capacity limits with a randomized start handled?"
+a = "openadr::limits holds each cap wherever a VEN may apply it: from its start minus randomizeStart until its end plus randomizeStart. A plan inside the resulting envelope keeps the cap whichever offset the VEN draws."
 
 [[extra.faq]]
 q = "How do I model a connection limit?"

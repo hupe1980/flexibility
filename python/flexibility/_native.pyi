@@ -37,6 +37,7 @@ __all__ = [
     "MeasurementPoint",
     "MethodCard",
     "Misfit",
+    "Obstacle",
     "Power",
     "PowerSeries",
     "Provenance",
@@ -55,6 +56,7 @@ __all__ = [
     "cards",
     "check_split",
     "dprognosis",
+    "find_split",
     "kw",
     "kwh",
     "mbma",
@@ -659,6 +661,30 @@ def check_split(
     pool: Schedule, devices: Iterable[tuple[EnergyEnvelope, Schedule]]
 ) -> SplitReport: ...
 
+@final
+class Obstacle:
+    """Why no split of a pool plan exists."""
+
+    @property
+    def kind(self) -> Literal["device", "too_much", "too_little"]: ...
+    @property
+    def device(self) -> int | None:
+        """For ``device``: the index of the device that has no plan of its own."""
+    @property
+    def after(self) -> IspLabel | None:
+        """For ``device``: the first ISP after which no level it can reach is allowed."""
+    @property
+    def isps(self) -> list[int]:
+        """The ISPs that rule every split out together; empty for ``device``."""
+    @property
+    def planned(self) -> Energy | None:
+        """The energy the plan takes in those ISPs."""
+    @property
+    def possible(self) -> Energy | None:
+        """The most (``too_much``) or least (``too_little``) the devices can take there."""
+
+def find_split(pool: Schedule, devices: Iterable[EnergyEnvelope]) -> list[Schedule] | Obstacle: ...
+
 # Baselines
 
 @final
@@ -850,6 +876,12 @@ class Settlement:
     def lines(self) -> list[Line]: ...
     @property
     def delivered(self) -> Energy: ...
+    @property
+    def delivered_up(self) -> Energy:
+        """Delivered on orders for more consumption; never negative."""
+    @property
+    def delivered_down(self) -> Energy:
+        """Delivered on orders for less consumption; never positive."""
     @property
     def deficiency(self) -> Energy: ...
     @property

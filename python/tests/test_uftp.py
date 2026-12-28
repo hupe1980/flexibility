@@ -110,3 +110,15 @@ def test_invalid_documents_refused(document: str | bytes) -> None:
 
 def test_str_and_bytes_agree() -> None:
     assert uftp.request(read("flex_request").decode()) == uftp.request(read("flex_request"))
+
+
+def test_two_items_for_one_order_cannot_hide_each_other() -> None:
+    text = read("flex_settlement").decode()
+    start = text.index("<FlexOrderSettlement")
+    close = "</FlexOrderSettlement>"
+    item = text[start : text.index(close) + len(close)]
+    twice = text.replace(item, item + item)
+    with pytest.raises(fx.Error, match=r"two items for order .*ORD-1"):
+        uftp.check(twice, sign="as_ordered")
+    with pytest.raises(fx.Error, match=r"two items for order .*ORD-1"):
+        uftp.compare(twice, ours(), order="ORD-1", sign="as_ordered")

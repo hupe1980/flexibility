@@ -4,15 +4,16 @@ description = "Delivered flexibility and power deficiency per ISP exactly as UFT
 weight = 60
 
 [extra]
+seo_title = "Flexibility settlement by UFTP 3.1 § 2.6"
 group = "Baselines and settlement"
 +++
 
 ## The rule
 
 `settle(&baseline, &actual, &ordered, point)` settles each ISP of an event against a
-[baseline](@/docs/baselines.md). All three series are on the event's ISPs (`Series::over` cuts a day's measurement to them). Per ISP, consumption
-positive, with baseline *b*, actual *a* and ordered deviation *o* (the sum of the orders on
-that ISP):
+[baseline](@/docs/baselines.md). All three series are on the event's ISPs (`Series::over` cuts a day's
+measurement to them). Per ISP, consumption positive, with baseline *b*, actual *a* and ordered
+deviation *o* (the sum of the orders on that ISP):
 
 | Quantity | Rule |
 |---|---|
@@ -89,6 +90,7 @@ A `Settlement` is the receipt of the computation, not only its result:
 |---|---|
 | `lines()` | one `Line` per ISP: `isp` (label), `baseline`, `actual`, `ordered`, `deviation`, `delivered`, `deficiency` |
 | `delivered()`, `deficiency()` | the totals as `Energy` (watt-seconds), exact |
+| `delivered_up()`, `delivered_down()` | delivered per direction; orders in both cancel in `delivered()`, and `Display` then shows both |
 | `method()` | the baseline's method id |
 | `measured_at()` | the measurement point |
 | `baseline()` | the digest of the baseline settled against |

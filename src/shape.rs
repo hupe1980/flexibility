@@ -54,9 +54,21 @@ impl Provenance {
 }
 
 impl fmt::Display for Provenance {
-    /// `dso.example order-42`.
+    /// `dso.example order-42`. Control characters are escaped, as both parts may come from a
+    /// received message; [`issuer`](Provenance::issuer) and [`reference`](Provenance::reference)
+    /// give them as they are.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {}", self.issuer, self.reference)
+        let text = [self.issuer.as_str(), " ", self.reference.as_str()];
+        for c in text.into_iter().flat_map(str::chars) {
+            if c.is_control()
+                || matches!(c, '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            {
+                write!(f, "{}", c.escape_unicode())?;
+            } else {
+                fmt::Write::write_char(f, c)?;
+            }
+        }
+        Ok(())
     }
 }
 

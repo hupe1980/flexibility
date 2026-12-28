@@ -7,9 +7,8 @@
 <meta name="theme-color" content="{{ config.extra.theme_color_light }}" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="{{ config.extra.theme_color_dark }}" media="(prefers-color-scheme: dark)">
 
-{%- set suffix = "Grid flexibility" -%}
 {%- if page is defined -%}
-  {%- set page_title = page.title -%}
+  {%- set page_title = page.extra.seo_title | default(value=page.title) -%}
   {%- set page_desc = page.description | default(value=config.description) -%}
   {%- set canonical = page.permalink -%}
   {%- set og_type = "article" -%}
@@ -25,7 +24,7 @@
   {%- set og_type = "website" -%}
 {%- endif -%}
 {%- if page_title -%}
-  {%- set full_title = page_title ~ " · " ~ suffix -%}
+  {%- set full_title = page_title ~ " | " ~ config.title -%}
 {%- else -%}
   {%- set full_title = "Grid flexibility in Rust and Python | Baselines and settlement" -%}
 {%- endif -%}

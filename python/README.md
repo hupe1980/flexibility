@@ -20,7 +20,7 @@ and free-threaded 3.14t and 3.15t on selected platforms.
 
 ## Audit a receipt offline
 
-Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.11.0).
+Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.12.0).
 
 ```sh
 flexibility inspect vectors/evening.receipt.json
@@ -140,7 +140,7 @@ assert list(frame["deficiency_w"]) == [500] * 8
 |---|---|
 | `flexibility` | values (`Power`, `Deviation`, `Energy`, `kw`, `kwh`, …), `Grid`, `Window`, series, `Limit`, `Envelope`, `Guarantee`, `Schedule`, `EnergyEnvelope`, `Level`, `Band`, `DeviationEnvelope`, `settle`, `Settlement`, `Digest`, `MeasurementPoint`, `Error` |
 | `flexibility.baseline` | `dprognosis`, `schedule`, `mbma`, `xofy`, `Adjustment`, `cards()`, `card(id)` |
-| `flexibility.pool` | `aggregate`, `check_split` |
+| `flexibility.pool` | `aggregate`, `find_split`, `check_split` |
 | `flexibility.accuracy` | `score`: bias, RMSE, RRMSE of a method on non-event days |
 | `flexibility.openadr` | OpenADR 3 events to limits and back, usage reports to power |
 | `flexibility.s2` | S2 PEBC instructions to limits, envelopes to S2, PPBC sequences to schedules |

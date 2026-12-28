@@ -45,6 +45,8 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+use std::sync::Arc;
+
 use jiff::{SignedDuration, Timestamp};
 
 use crate::power::div_round;
@@ -56,7 +58,8 @@ pub use ::openadr as wire;
 use wire::core::{ExpandedInterval, IntervalExpander};
 use wire::model::{
     Decimal, Duration, EventPayloadDescriptor, EventRequest, Interval, IntervalPeriod, ObjectId,
-    PayloadType, Program, ReportRequest, StartTime, Unit, Value, ValuesMap, resolve_payload_type,
+    PayloadType, Program, ReadingType, ReportRequest, StartTime, Unit, Value, ValuesMap,
+    resolve_payload_type,
 };
 
 const PROTOCOL: &str = "OpenADR";
@@ -161,17 +164,18 @@ fn type_of<'a>(
 
 /// The capacity limits `event` sets within `window`: one [`Limit`] per interval with an
 /// `IMPORT_CAPACITY_LIMIT` (a consumption cap) or an `EXPORT_CAPACITY_LIMIT` (a feed-in cap),
-/// labelled or not. Descriptors come from the event, else from `program` (the programme it
+/// labelled or not, in the event's order. Descriptors come from the event, else from `program` (the programme it
 /// belongs to). `received` is the instant `StartTime::Now` (`0001-01-01`) means. An open-ended
 /// interval lasts until `window` ends; an interval with `randomizeStart` *r* is held from its
-/// start − *r* until its end + *r*, every instant any VEN may apply it. Other payload types
+/// start − *r* until its end + *r*, every instant any VEN may apply it. A VEN moves the intervals
+/// after it by the same offset, so *r* holds for them too, until one names its own. Other payload types
 /// (prices, subscriptions, reservations) are not limits and are left alone.
 ///
 /// # Errors
 /// [`Error::Unrepresentable`] for a limit without a `KW` descriptor, a value that is not one
 /// non-negative whole number of watts, two limits of one type in an interval, a negative
 /// `randomizeStart`, or intervals the expander cannot place; [`Error::EmptyWindow`] for a
-/// zero-length interval.
+/// zero-length interval among others (an event of nothing else is cancelled: no limits).
 pub fn limits(
     event: &EventRequest,
     program: Option<&Program>,
@@ -179,12 +183,28 @@ pub fn limits(
     received: Timestamp,
     provenance: &Provenance,
 ) -> Result<Vec<Limit>, Error> {
-    let expander = IntervalExpander::at(to_wire(received));
-    let intervals = expander
-        .expand_window(event, to_wire(window.from()), to_wire(window.until()))
+    let reaches = reaches(event, program)?;
+    let widest = reaches.iter().flatten().max().copied().unwrap_or_default();
+    // An interval outside `window` that a VEN may move into it counts too.
+    let from = window.from().checked_sub(widest).unwrap_or(Timestamp::MIN);
+    let until = window.until().checked_add(widest).unwrap_or(Timestamp::MAX);
+    let labels = own_program(event, program)
+        .and_then(|p| p.content.event_payload_descriptors.clone())
+        .unwrap_or_default();
+    let mut intervals = IntervalExpander::at(to_wire(received))
+        .with_descriptors(labels)
+        .expand_window(event, to_wire(from), to_wire(until))
         .map_err(|e| expanded(&e))?;
+    // As the event lists them; the expander sorts by time.
+    intervals.sort_by_key(|i| (i.occurrence, i.index, i.subinterval));
     let mut out = Vec::new();
     for interval in &intervals {
+        let Some(reach) = reaches.get(interval.index).copied().flatten() else {
+            continue;
+        };
+        let Some(span) = span(interval, reach, window)? else {
+            continue;
+        };
         for payload in [IMPORT, EXPORT] {
             let found = only(&interval.payloads, payload, |t| type_of(event, program, t))?;
             let Some(values) = found else {
@@ -213,7 +233,6 @@ pub fn limits(
                     "is negative; a capacity limit is a magnitude",
                 ));
             }
-            let span = span(interval, window)?;
             out.push(if payload == IMPORT {
                 Limit::consumption_cap(span, power, provenance.clone())
             } else {
@@ -336,11 +355,14 @@ fn kw(payload: &'static str, watts: Power) -> Result<Value, Error> {
 /// The one payload in an interval whose `type` resolves to `name`, if any; two are refused,
 /// naming both `type`s, rather than one of them silently read.
 fn only<'a, 'b>(
-    payloads: &'a [ValuesMap],
+    payloads: &'a [Arc<ValuesMap>],
     name: &'static str,
     resolve: impl Fn(&'a PayloadType) -> &'b str,
 ) -> Result<Option<&'a ValuesMap>, Error> {
-    let mut found = payloads.iter().filter(|p| resolve(&p.value_type) == name);
+    let mut found = payloads
+        .iter()
+        .map(Arc::as_ref)
+        .filter(|p| resolve(&p.value_type) == name);
     let first = found.next();
     if let (Some(a), Some(b)) = (first, found.next()) {
         return Err(refuse(
@@ -352,34 +374,104 @@ fn only<'a, 'b>(
     Ok(first)
 }
 
-/// The window an interval holds: its start until its end (or `window`'s end), widened by any
-/// start randomization on both sides, as a VEN draws its offset in either direction
-/// [UG §intervalPeriod.randomizeStart].
-fn span(interval: &ExpandedInterval, window: Window) -> Result<Window, Error> {
-    let mut from = from_wire(interval.start);
-    let mut until = match interval.end {
-        Some(end) => from_wire(end),
+/// How far a VEN may move each interval that sets a capacity limit, by the interval's place in the
+/// event; `None` for the others [UG §intervalPeriod.randomizeStart].
+///
+/// A VEN draws once and moves every later interval by the same offset, until one names a
+/// `randomizeStart` of its own. An interval without one is held for the wider of that range and the
+/// event's default, whichever a VEN goes by.
+fn reaches(
+    event: &EventRequest,
+    program: Option<&Program>,
+) -> Result<Vec<Option<SignedDuration>>, Error> {
+    let randomize = |p: &Option<IntervalPeriod>| p.as_ref()?.randomize_start.clone();
+    let default = randomize(&event.interval_period);
+    let mut carried = None;
+    let intervals = event.intervals.iter().flatten().enumerate();
+    intervals
+        .map(|(index, interval)| {
+            let own = randomize(&interval.interval_period);
+            let wider = if own.is_some() { &None } else { &default };
+            if own.is_some() || index == 0 {
+                carried = own.clone().or_else(|| default.clone());
+            }
+            let limits =
+                |p: &ValuesMap| matches!(type_of(event, program, &p.value_type), IMPORT | EXPORT);
+            if !interval.payloads.iter().any(limits) {
+                return Ok(None);
+            }
+            Ok(Some(reach(carried.as_ref())?.max(reach(wider.as_ref())?)))
+        })
+        .collect()
+}
+
+/// The length of a `randomizeStart`; zero without one.
+fn reach(r: Option<&Duration>) -> Result<SignedDuration, Error> {
+    let Some(r) = r else {
+        return Ok(SignedDuration::ZERO);
+    };
+    let nanos = r
+        .as_nanos()
+        .ok_or_else(|| refuse("randomizeStart", r, "is not a fixed length"))?;
+    if nanos < 0 {
+        return Err(refuse(
+            "randomizeStart",
+            r,
+            "is negative; it is the length of a range",
+        ));
+    }
+    i64::try_from(nanos)
+        .map(SignedDuration::from_nanos)
+        .map_err(|_| refuse("randomizeStart", r, "is outside the time range"))
+}
+
+/// The window an interval holds: its start until its end, each `reach` further out, or until
+/// `window`'s end if it has none. `None` if that is outside `window`.
+fn span(
+    interval: &ExpandedInterval,
+    reach: SignedDuration,
+    window: Window,
+) -> Result<Option<Window>, Error> {
+    let outside = || refuse("randomizeStart", &reach, "reaches outside the time range");
+    let start = from_wire(interval.start);
+    let from = start.checked_sub(reach).map_err(|_| outside())?;
+    let end = interval.end.map(from_wire);
+    let until = match end {
+        Some(end) => end.checked_add(reach).map_err(|_| outside())?,
         None => window.until(),
     };
-    if let Some(r) = &interval.randomize_start {
-        let nanos = r
-            .as_nanos()
-            .ok_or_else(|| refuse("randomizeStart", &r, "is not a fixed length"))?;
-        if nanos < 0 {
-            return Err(refuse(
-                "randomizeStart",
-                &r,
-                "is negative; a start is only delayed",
-            ));
-        }
-        let r_span = i64::try_from(nanos)
-            .map(SignedDuration::from_nanos)
-            .map_err(|_| refuse("randomizeStart", &r, "is outside the time range"))?;
-        let outside = || refuse("randomizeStart", &r, "reaches outside the time range");
-        from = from.checked_sub(r_span).map_err(|_| outside())?;
-        until = until.checked_add(r_span).map_err(|_| outside())?;
+    if from >= window.until() || until <= window.from() {
+        return Ok(None);
     }
-    Window::new(from, until)
+    if let Some(end) = end {
+        // Without length it is never in force, wherever a VEN moves it.
+        Window::new(start, end)?;
+    }
+    Window::new(from, until).map(Some)
+}
+
+/// Refuses readings of payload type `wire` unless their descriptor says `KWH` and, if it names a
+/// reading type, one of measured energy: a forecast has the same payload type.
+fn measured_kwh(report: &ReportRequest, wire: &str) -> Result<(), Error> {
+    let descriptor = report.payload_descriptor(wire);
+    let units = descriptor.and_then(|d| d.units.as_ref());
+    if units != Some(&Unit::Kwh) {
+        return Err(refuse(
+            "units",
+            &format!("{wire}: {units:?}"),
+            "is not KWH; OpenADR names no default unit",
+        ));
+    }
+    match descriptor.and_then(|d| d.reading_type.as_ref()) {
+        None | Some(ReadingType::DirectRead | ReadingType::Estimated | ReadingType::Summed) => {
+            Ok(())
+        }
+        Some(other) => Err(refuse(
+            "readingType",
+            &other.as_str(),
+            "is not a measured amount of energy",
+        )),
+    }
 }
 
 /// The average power per ISP of `grid` from the `USAGE` readings of resource `resource` in
@@ -388,8 +480,12 @@ fn span(interval: &ExpandedInterval, window: Window) -> Result<Window, Error> {
 /// of `grid`, and every ISP must have one reading: a missing quarter is refused, not invented.
 /// `USAGE` is consumed energy, so the power is never negative.
 ///
+/// A `readingType` must be `DIRECT_READ`, `ESTIMATED` or `SUMMED` if the descriptor has one: a
+/// `FORECAST` is not a measurement.
+///
 /// # Errors
-/// [`Error::Unrepresentable`] for a missing or repeated resource, `USAGE` without `KWH` units, a
+/// [`Error::Unrepresentable`] for a missing or repeated resource, `USAGE` without `KWH` units,
+/// another `readingType`, a
 /// reading that is not one non-negative number or appears twice in one interval, an interval
 /// that is not one ISP of `grid`, an ISP read twice or not at all, or intervals the expander
 /// cannot place; [`Error::Inexact`] for a fraction of a watt under [`Rounding::Exact`].
@@ -428,16 +524,7 @@ pub fn usage(
             continue;
         };
         let wire = payload.value_type.as_str();
-        let units = report
-            .payload_descriptor(wire)
-            .and_then(|d| d.units.as_ref());
-        if units != Some(&Unit::Kwh) {
-            return Err(refuse(
-                "units",
-                &format!("{wire}: {units:?}"),
-                "is not KWH; OpenADR names no default unit",
-            ));
-        }
+        measured_kwh(report, wire)?;
         let from = from_wire(reading.start);
         let Some(until) = reading.end.map(from_wire) else {
             return Err(refuse(

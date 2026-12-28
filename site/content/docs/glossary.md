@@ -4,6 +4,8 @@ description = "Grid flexibility terms explained: ISP, DSO, aggregator, baseline,
 weight = 105
 
 [extra]
+terms = true
+seo_title = "Grid flexibility glossary: ISP, DSO, baseline, rebound"
 group = "Reference"
 +++
 

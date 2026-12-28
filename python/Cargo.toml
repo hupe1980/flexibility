@@ -2,7 +2,7 @@
 name = "flexibility-python"
 version.workspace = true
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 description = "The Python package flexibility: the crate behind a typed Python module"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hupe1980/flexibility"

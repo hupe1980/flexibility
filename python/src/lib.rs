@@ -207,6 +207,18 @@ pub(crate) fn number_text(obj: &Bound<'_, PyAny>, what: &str) -> PyResult<String
         return Ok(obj.repr()?.to_str()?.to_owned());
     }
     if is_decimal(obj)? {
+        // Positional notation writes every zero of the exponent: 1e999999999 is a gigabyte.
+        // No quantity here has 64 digits. A NaN or an infinity has no number as its exponent.
+        let exponent = obj.call_method0("as_tuple")?.getattr("exponent")?;
+        if exponent
+            .extract::<i64>()
+            .is_ok_and(|e| !(-64..=64).contains(&e))
+        {
+            return Err(refuse(
+                "overflow",
+                format!("{what}: a Decimal with exponent {exponent} is out of range"),
+            ));
+        }
         return obj.call_method1("__format__", ("f",))?.extract();
     }
     if let Some(n) = whole(obj, what)? {

@@ -22,7 +22,7 @@
   "codeRepository": {{ config.extra.repository | json_encode | safe }},
   "sameAs": [{{ config.extra.crate | json_encode | safe }}, {{ config.extra.pypi | json_encode | safe }}, {{ config.extra.api_docs | json_encode | safe }}],
   "programmingLanguage": ["Rust", "Python"],
-  "runtimePlatform": ["Rust 1.88+", "CPython 3.11+"],
+  "runtimePlatform": ["Rust 1.89+", "CPython 3.11+"],
   "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
   "isAccessibleForFree": true,
   "keywords": {{ config.extra.keywords | json_encode | safe }}

@@ -236,6 +236,144 @@ fn a_randomized_start_holds_the_limit_from_the_earliest_start_to_the_latest_end(
     );
 }
 
+/// An event of consecutive caps of 1, 2, 3 … kW, each with its own period or none, that starts at
+/// midnight if `period` says so.
+fn randomized(period: &str, own: &[Option<&str>], duration: &str) -> EventRequest {
+    let intervals: Vec<_> = own
+        .iter()
+        .enumerate()
+        .map(|(i, own)| {
+            let own = own.map_or(String::new(), |p| format!(r#""intervalPeriod": {{{p}}},"#));
+            format!(
+                r#"{{"id": {i}, {own} "payloads": [{{"type": "IMPORT_CAPACITY_LIMIT", "values": [{}]}}]}}"#,
+                i + 1
+            )
+        })
+        .collect();
+    serde_json::from_str(&format!(
+        r#"{{"programID": "p1", "payloadDescriptors": [{KW_IMPORT}], {duration}
+            "intervalPeriod": {{{period}}}, "intervals": [{}]}}"#,
+        intervals.join(",")
+    ))
+    .unwrap()
+}
+
+/// The limits over `day()` as minutes from midnight.
+fn minutes(e: &EventRequest) -> Vec<(i64, i64)> {
+    let minute = |at: Timestamp| (at.as_second() - day().from().as_second()) / 60;
+    openadr::limits(e, None, day(), day().from(), &vtn())
+        .unwrap()
+        .iter()
+        .map(|l| (minute(l.window().from()), minute(l.window().until())))
+        .collect()
+}
+
+#[test]
+fn a_drawn_offset_moves_the_intervals_after_it_too() {
+    let hourly = r#""start": "2026-03-14T06:00:00Z", "duration": "PT1H""#;
+    // Only the first interval names a range; the third names its own.
+    let ten = r#""randomizeStart": "PT10M""#;
+    let own = [Some(ten), None, Some(r#""randomizeStart": "PT2M""#), None];
+    let e = randomized(hourly, &own, "");
+    assert_eq!(
+        minutes(&e),
+        [(350, 430), (410, 490), (478, 542), (538, 602)]
+    );
+    // The event's default range reaches every interval without its own.
+    let e = randomized(&format!("{hourly}, {ten}"), &[None, None], "");
+    assert_eq!(minutes(&e), [(350, 430), (410, 490)]);
+}
+
+#[test]
+fn a_cap_a_ven_may_move_into_the_window_is_held() {
+    // 23:00 to 24:00 the day before, and 00:00 to 01:00 the day after, 10 minutes either way.
+    for (start, held) in [
+        ("2026-03-13T23:00:00Z", (-70, 10)),
+        ("2026-03-15T00:00:00Z", (1_430, 1_510)),
+    ] {
+        let period = format!(r#""start": "{start}", "duration": "PT1H""#);
+        assert_eq!(minutes(&randomized(&period, &[None], "")), []);
+        let period = format!(r#"{period}, "randomizeStart": "PT10M""#);
+        assert_eq!(minutes(&randomized(&period, &[None], "")), [held]);
+    }
+}
+
+#[test]
+fn a_range_without_a_fixed_length_is_refused_only_on_a_cap() {
+    for r in ["P1M", "-PT1M"] {
+        let period = format!(
+            r#""start": "2026-03-14T06:00:00Z", "duration": "PT1H", "randomizeStart": "{r}""#
+        );
+        let mut e = randomized(&period, &[None], "");
+        let refused = openadr::limits(&e, None, day(), day().from(), &vtn()).unwrap_err();
+        assert!(refused.to_string().contains("randomizeStart"), "{refused}");
+        e.intervals.as_mut().unwrap()[0].payloads[0].value_type = "PRICE".parse().unwrap();
+        assert_eq!(minutes(&e), []);
+    }
+}
+
+#[test]
+fn a_programme_label_divides_a_cap_like_the_events_own() {
+    let label =
+        r#"{"payloadType": "IMPORT_CAPACITY_LIMIT", "payloadLabel": "GRID_CAP", "units": "KW"}"#;
+    let caps = r#"{"id": 0, "payloads": [{"type": "GRID_CAP", "values": [4, 6]}]}"#;
+    let own = limits(&event(label, caps)).unwrap();
+    assert_eq!(own.len(), 2);
+    let e = event("", caps);
+    let from_programme = openadr::limits(
+        &e.content,
+        Some(&programme(label)),
+        day(),
+        day().from(),
+        &vtn(),
+    );
+    assert_eq!(from_programme.unwrap(), own);
+}
+
+proptest! {
+    /// Whatever offset a VEN draws, the `openadr` crate's own reader never applies a cap at a
+    /// time no limit of that value holds.
+    #[test]
+    fn every_ven_stays_within_the_limits_read(
+        start in -90i64..1_500,
+        length in 1u32..90,
+        default in prop::option::of(0u32..120),
+        own in prop::collection::vec(prop::option::of(0u32..120), 1..5),
+        lifespan in prop::option::of(1u32..2_000),
+        seeds in prop::collection::vec(any::<u64>(), 8),
+    ) {
+        let range = |r: u32| format!(r#""randomizeStart": "PT{r}M""#);
+        let from = day().from() + flexibility::jiff::SignedDuration::from_mins(start);
+        let mut period = format!(r#""start": "{from}", "duration": "PT{length}M""#);
+        if let Some(r) = default {
+            period = format!("{period}, {}", range(r));
+        }
+        let own: Vec<_> = own.into_iter().map(|r| r.map(range)).collect();
+        let own: Vec<_> = own.iter().map(Option::as_deref).collect();
+        let lifespan = lifespan.map_or(String::new(), |m| format!(r#""duration": "PT{m}M","#));
+        let e = randomized(&period, &own, &lifespan);
+        let caps = openadr::limits(&e, None, day(), day().from(), &vtn()).unwrap();
+        let received: wire::model::Timestamp = day().from().into();
+        for seed in seeds {
+            let ven = wire::core::IntervalExpander::at(received)
+                .with_jitter(wire::core::StartJitter::new(seed, "e1", received));
+            let applied = ven
+                .expand_window(&e, day().from().into(), day().until().into())
+                .unwrap();
+            for i in applied {
+                let (from, until): (Timestamp, Timestamp) = (i.start.into(), i.end.unwrap().into());
+                let kw = Power::from_watts(1_000 * (i64::try_from(i.index).unwrap() + 1));
+                prop_assert!(
+                    caps.iter().any(|c| c.bounds().max() == Some(kw)
+                        && c.window().from() <= from
+                        && until <= c.window().until()),
+                    "{from} to {until} at {kw}: {caps:?}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn an_open_ended_limit_lasts_until_the_window_ends() {
     let e: Event = serde_json::from_str(&format!(
@@ -693,4 +831,38 @@ fn a_start_off_a_whole_second_is_refused() {
     };
     assert_eq!(*field, "start");
     assert!(value.contains("16:00:00.5"), "{value}");
+}
+
+/// audit-and-harden/SR-002: only measured energy is read as metered power.
+#[test]
+fn sr_032_002_a_forecast_is_not_a_measurement() {
+    let read = |kind: &str| {
+        let r = report_with(
+            &format!(r#"{{"payloadType": "USAGE", "units": "KWH"{kind}}}"#),
+            r#"{"id": 0, "payloads": [{"type": "USAGE", "values": [3]}]},
+               {"id": 1, "payloads": [{"type": "USAGE", "values": [4.2]}]}"#,
+        );
+        let e = event(KW_IMPORT, TWO_CAPS);
+        openadr::usage(
+            &r.content,
+            "meter-1",
+            Some(&e.content),
+            &hours(),
+            Rounding::Exact,
+        )
+    };
+    assert!(read("").is_ok());
+    for kind in ["DIRECT_READ", "ESTIMATED", "SUMMED"] {
+        let power = read(&format!(r#", "readingType": "{kind}""#)).unwrap();
+        assert_eq!(power.values(), [kw!(3), kw!(4.2)], "{kind}");
+    }
+    for kind in [
+        "FORECAST", "PEAK", "MEAN", "AVERAGE", "NORMAL", "ERROR", "X-OURS",
+    ] {
+        let err = read(&format!(r#", "readingType": "{kind}""#)).unwrap_err();
+        assert!(
+            matches!(&err, Error::Unrepresentable { field: "readingType", value, .. } if value == kind),
+            "{kind}: {err}"
+        );
+    }
 }

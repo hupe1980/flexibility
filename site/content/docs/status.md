@@ -4,6 +4,7 @@ description = "Is flexibility production-ready? What its tests and CI prove, the
 weight = 102
 
 [extra]
+seo_title = "Status: what is proven and what is not"
 group = "Reference"
 +++
 
@@ -21,6 +22,8 @@ receipt never change meaning ([Design](@/docs/design.md)). Report a vulnerabilit
 | Rust and Python write the same receipt bytes | `just vectors` replays every case through both; CI's Python job runs the Python half |
 | Every converter round-trips what both sides carry and refuses the rest | Property and refusal tests per protocol: `cargo test --all-features` |
 | Caps read from CLS.EEDI evidence are those the device held, second by second | Random controls through `cls-eedi`'s own device: `cargo test --features cls --test cls` |
+| An OpenADR cap is held at every instant any VEN may apply it | Random events and offsets through `openadr`'s own reader: `cargo test --features openadr --test openadr` |
+| A pool split exists exactly when `find_split` returns one | Every split of small pools, searched: `cargo test --test pool` |
 | Readers of received bytes are fuzzed for crashes, hangs and misreadings | Five targets (receipts, OpenADR, S2, UFTP, CLS.EEDI), 20 seconds each on every push: `just fuzz` |
 | Each threat in each feature's model is mitigated | `cargo test --all-features --test security` |
 | The library reads no clock, environment, file, network or float | `just purity`, clippy with the bans in `clippy.toml` |

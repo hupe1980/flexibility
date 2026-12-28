@@ -4,6 +4,7 @@ description = "The four baseline methods dprognosis@1, schedule@1, mbma@1 and xo
 weight = 50
 
 [extra]
+seo_title = "Demand response baselines: MBMA, X-of-Y, D-Prognosis"
 group = "Baselines and settlement"
 +++
 
@@ -20,8 +21,9 @@ they agree on the method, its parameters and its inputs.
   shorter mean.
 - **A stable id.** `MethodId` displays and parses as `name@version`, such as `mbma@1`, and
   [never changes its meaning](@/docs/design.md#method-ids-never-change-their-meaning).
-- **Exact, rounded once.** Methods sum first and divide once per ISP, rounding half away from
-  zero to the watt. That rounding is part of the id.
+- **Exact, rounded where the card says.** Methods sum first, then divide, rounding half away from
+  zero to the watt: once for `mbma@1`, up to twice for an adjusted `xofy@1`. That rounding is part
+  of the id.
 - **A result that shows its work.** Each method returns a `Baseline` over the event's ISPs,
   holding the method id, the parameters, a digest of every input, and its `Derivation`: which
   ISPs or days went in, and which adjustment was applied. `Baseline::canonical()` and
@@ -61,7 +63,9 @@ fails on ramps; the [accuracy score](@/docs/accuracy.md) shows it.
 event, no holiday). Each must cover the same local wall-clock times as `day`, ISP by ISP, dated
 before it, each date once; the order they are given in does not matter. The days are ranked by
 total consumption over the event ISPs (ties: the later date first), and the `x` highest are
-averaged per ISP.
+averaged per ISP. Feed-in counts as negative consumption, so on a site that feeds in the "highest"
+days are those with the least feed-in, and `x` < `y` understates a curtailment: use `x` = `y` there,
+or another method.
 
 Days line up by **local time**, not by ISP number. On 25 October, 17:00 is ISP 73, not 69: a
 target 17:00–19:00 on the 26th compares with ISPs 73–80 of the 25th and 69–76 of the 24th, so
@@ -87,8 +91,9 @@ ISPs that ends `gap` ISPs before the event:
 | `Additive { window, gap, cap }` | shift every ISP by round(Σ(actual − baseline) / `window`) over the window, within ±`cap` if `cap` is `Some` |
 | `Ratio { window, gap, cap_percent }` | scale every ISP by Σ actual / Σ baseline over the window, within 1 ± `cap_percent` % |
 
-A ratio is held as an exact fraction until it is applied, with one division per ISP. A ratio
-window with no positive baseline consumption is refused. The `Derivation::XofY` records the
+Both adjustments start from the means already rounded to the watt. A ratio is held as an exact
+fraction until it is applied, then rounded once more per ISP. A ratio window with no positive
+baseline consumption is refused. The `Derivation::XofY` records the
 chosen days (highest first) and the adjustment as applied (`Applied::Additive(deviation)` or
 `Applied::Ratio { numerator, denominator }`).
 

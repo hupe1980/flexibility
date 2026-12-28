@@ -4,6 +4,7 @@ description = "Grids of imbalance settlement periods in a time zone, DST days wi
 weight = 30
 
 [extra]
+seo_title = "Settlement periods (ISPs) and daylight saving days"
 group = "Start"
 +++
 

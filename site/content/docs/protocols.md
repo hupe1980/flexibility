@@ -4,6 +4,7 @@ description = "How flexibility maps UFTP, EEBUS, S2, OpenADR 3, CSIP-AUS, IEC 10
 weight = 85
 
 [extra]
+seo_title = "UFTP, EEBUS, S2, OpenADR and CSIP-AUS converters"
 group = "Protocols"
 +++
 
@@ -13,7 +14,7 @@ this crate's shapes and back. Each is a Cargo feature, off by default, built on 
 crate, and none of them does I/O: the protocol crate parses and sends; the converter maps values.
 
 ```toml
-flexibility = { version = "0.11", features = ["s2", "openadr"] }
+flexibility = { version = "0.12", features = ["s2", "openadr"] }
 ```
 
 ## Which converter for which job

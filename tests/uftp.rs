@@ -452,6 +452,79 @@ mod orders {
         assert!(accepted_by_uftp(&o, item));
     }
 
+    /// audit-and-harden/SR-001: the item is of the whole order and its powers, or refused.
+    #[test]
+    fn sr_032_001_a_settlement_of_another_order_or_of_part_of_it_is_refused() {
+        let whole = order(vec![power(69, 8, -300_000)], 100);
+        let refused = |settled: &wire::FlexOrder| {
+            let ours = settle_order(settled, 400_000, |_| 100_000);
+            uftp::settlement(&whole, &ours, FlexSign::AsOrdered)
+                .unwrap_err()
+                .to_string()
+        };
+        // Two of the eight ISPs, the first or the last.
+        for part in [power(69, 2, -300_000), power(75, 2, -300_000)] {
+            let text = refused(&order(vec![part], 100));
+            assert!(text.starts_with("ISP differs"), "{text}");
+        }
+        // Another power, sign, activation factor, or an ISP more.
+        for (other, ours) in [
+            (
+                order(vec![power(69, 8, -200_000)], 100),
+                "-200000 W in ISP 69",
+            ),
+            (
+                order(vec![power(69, 8, 300_000)], 100),
+                "300000 W in ISP 69",
+            ),
+            (
+                order(vec![power(69, 8, -300_000)], 50),
+                "-150000 W in ISP 69",
+            ),
+            (
+                order(vec![power(69, 9, -300_000)], 100),
+                "-300000 W in ISP 77",
+            ),
+            (
+                order(vec![power(69, 7, -300_000), power(76, 1, 0)], 100),
+                "0 W in ISP 76",
+            ),
+        ] {
+            let text = refused(&other);
+            assert!(
+                text.starts_with(&format!("OrderedFlexPower differs: ours {ours},")),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn any_rounding_of_the_orders_power_is_the_orders() {
+        // 333 W × 0.5 = 166.5 W.
+        let o = order(vec![power(69, 2, -333)], 50);
+        for (watts, fits) in [(-165, false), (-166, true), (-167, true), (-168, false)] {
+            let g = uftp::ordered(&o, Rounding::TowardZero)
+                .unwrap()
+                .grid()
+                .clone();
+            let who = Provenance::new(AGR, "d-prognosis", Timestamp::UNIX_EPOCH);
+            let b = baseline::dprognosis(
+                &Schedule::new(Series::filled(g.clone(), Power::from_watts(1_000)), who),
+                Window::new(g.start(), g.end()).unwrap(),
+            )
+            .unwrap();
+            let ours = settle(
+                &b,
+                &Series::filled(g.clone(), Power::from_watts(800)),
+                &Series::filled(g, Deviation::from_watts(watts)),
+                MeasurementPoint::ConnectionPoint,
+            )
+            .unwrap();
+            let item = uftp::settlement(&o, &ours, FlexSign::AsOrdered);
+            assert_eq!(item.is_ok(), fits, "{watts} W");
+        }
+    }
+
     #[test]
     fn a_settlement_on_another_method_or_day_is_refused() {
         let mut o = order(vec![power(69, 4, -300_000)], 100);

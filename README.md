@@ -3,7 +3,7 @@
 [![CI](https://github.com/hupe1980/flexibility/actions/workflows/ci.yml/badge.svg)](https://github.com/hupe1980/flexibility/actions/workflows/ci.yml)
 [![Documentation](https://img.shields.io/badge/docs-hupe1980.github.io%2Fflexibility-0f6f5c)](https://hupe1980.github.io/flexibility/)
 [![PyPI](https://img.shields.io/pypi/v/flexibility)](https://pypi.org/project/flexibility/)
-[![MSRV 1.88](https://img.shields.io/badge/MSRV-1.88-informational)](https://github.com/hupe1980/flexibility/blob/main/Cargo.toml)
+[![MSRV 1.89](https://img.shields.io/badge/MSRV-1.89-informational)](https://github.com/hupe1980/flexibility/blob/main/Cargo.toml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#licence)
 
 **flexibility** checks grid limits, calculates demand response baselines and
@@ -23,7 +23,7 @@ cargo add flexibility
 cargo add flexibility --features uftp,eebus,s2,openadr,csip,iec104,cls,metering
 ```
 
-Rust 1.88 or later, for every feature. The default build depends on [`jiff`](https://docs.rs/jiff)
+Rust 1.89 or later, for every feature. The default build depends on [`jiff`](https://docs.rs/jiff)
 (time, with the zone database bundled) and `sha2`.
 
 ### Python
@@ -59,7 +59,7 @@ assert str(settlement.digest()) == (
 
 ## Audit a receipt offline
 
-Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.11.0).
+Use the CLI included in the Python package. Run these examples from a [repository checkout](https://github.com/hupe1980/flexibility/tree/v0.12.0).
 
 ```sh
 flexibility inspect vectors/evening.receipt.json
@@ -131,33 +131,6 @@ println!("{}", settlement.digest());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-## Compare two receipts
-
-```rust
-# use flexibility::baseline::{self, Mbma};
-# use flexibility::jiff::{civil::{date, time}, tz::TimeZone};
-# use flexibility::*;
-# let berlin = TimeZone::get("Europe/Berlin")?;
-# let grid = Grid::day(date(2026, 12, 1), &berlin, IspDuration::FIFTEEN_MINUTES)?;
-# let evening = grid.window(time(17, 0, 0, 0), time(19, 0, 0, 0))?;
-# let settle_with = |isp71| -> Result<Settlement, Error> {
-#     let m = Series::new(grid.clone(), grid.numbers().map(|i| match i { 71 => isp71, 69..=76 => kw!(4.5), _ => kw!(7) }).collect())?;
-#     let actual = m.over(evening)?;
-#     let ordered = Series::filled(actual.grid().clone(), Deviation::from_watts(-3_000));
-#     settle(&baseline::mbma(&m, evening, Mbma { n: 4, gap: 1 })?, &actual, &ordered, MeasurementPoint::ConnectionPoint)
-# };
-# let text = settle_with(kw!(4.4))?.canonical();
-# let ours = settle_with(kw!(4.5))?;
-// The DSO sent `text`, its settlement's canonical JSON. Edited or re-encoded bytes are refused.
-let theirs = Settlement::from_canonical(&text, berlin)?;
-assert_eq!(theirs.digest(), Digest::of(text.as_bytes()));
-assert_eq!(
-    ours.diff(&theirs).map(|d| d.to_string()).as_deref(),
-    Some("ISP 71 (17:30–17:45 +01:00): actual ours 4.5 kW, theirs 4.4 kW")
-);
-# Ok::<(), Box<dyn std::error::Error>>(())
-```
-
 ## Protocols
 
 | Feature | Protocol | What it maps |
@@ -185,8 +158,8 @@ Each asserts its own results.
 |---|---|
 | `cargo run --example evening_cap` | a DSO cap, a connection limit and a § 14a guarantee; `explain` and `headroom` |
 | `cargo run --example settle_an_order` | an `mbma@1` baseline, a settlement, one digest, the rebound |
-| `cargo run --example verify_a_receipt` | read the other side's settlement and diff it |
-| `cargo run --example charge_by_seven` | an EV's departure energy, a pool and a split |
+| `cargo run --example verify_a_receipt` | read the other side's settlement and name the first ISP you disagree on |
+| `cargo run --example charge_by_seven` | an EV's departure energy, and whether two cars can follow a pool plan |
 | `cargo run --example offer_from_a_pool` | three batteries: steady headroom, a split that holds, an offer that leaves an ISP out |
 | `cargo run --features uftp --example check_a_settlement` | a FlexOrder to a settlement item `uftp` accepts |
 | `cargo run --features eebus,metering --example control_box` | a § 14a control box: connection, minimum, LPC limit, both failsafes, Lastgang |
@@ -198,8 +171,8 @@ Each asserts its own results.
 Pre-1.0: a minor release may break the API; a method id and a canonical receipt never change
 meaning. Proven by tests and CI: UFTP 3.1 § 2.6 to the watt, one snapshot per method id,
 ten replay cases recomputed by an independent implementation, Rust and Python writing the same
-bytes, fuzzed readers, and a threat model per feature. Not proven: certification, field use, and interop with
-devices or implementations outside this stack. Evidence for each claim:
+bytes, fuzzed readers, and a threat model per feature. Not proven: certification, field use,
+and interop with devices or implementations outside this stack. Evidence for each claim:
 [Status](https://hupe1980.github.io/flexibility/docs/status/). Report vulnerabilities privately:
 [security policy](SECURITY.md).
 

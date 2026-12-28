@@ -9,7 +9,7 @@ use flexibility::jiff::Timestamp;
 use flexibility::jiff::tz::TimeZone;
 use flexibility::{
     Deviation, Difference, Error, Grid, IspDuration, Power, Provenance, Schedule, Series, Window,
-    kw, mw, settle,
+    kw, kwh, mw, settle,
 };
 
 fn grid(n: u32) -> Grid {
@@ -206,4 +206,44 @@ fn a_settlement_reads_as_lines_and_a_digest() {
         s.canonical()
     );
     let _ = agr();
+}
+
+/// audit-and-harden/SR-004: an order in both directions shows both, and the receipt is the one
+/// earlier versions wrote.
+#[test]
+fn sr_032_004_delivery_in_both_directions_does_not_read_as_none() {
+    let g = grid(2);
+    let settled = |actual: [Power; 2], ordered: [i64; 2]| {
+        settle(
+            &declared(&g, kw!(5)),
+            &Series::new(g.clone(), actual.to_vec()).unwrap(),
+            &Series::new(g.clone(), ordered.map(Deviation::from_watts).to_vec()).unwrap(),
+            MeasurementPoint::ConnectionPoint,
+        )
+        .unwrap()
+    };
+    let both = settled([kw!(2), kw!(8)], [-3_000, 3_000]);
+    assert_eq!(both.delivered(), kwh!(0));
+    assert_eq!(both.delivered_up(), kwh!(0.75));
+    assert_eq!(both.delivered_down(), kwh!(-0.75));
+    let text = both.to_string();
+    assert!(
+        text.contains(": delivered 750 Wh and -750 Wh, deficiency 0 Wh"),
+        "{text}"
+    );
+    let canonical = both.canonical();
+    assert!(
+        canonical.contains(r#""totals":{"deficiency_ws":0,"delivered_ws":0}"#),
+        "{canonical}"
+    );
+    let read = flexibility::Settlement::from_canonical(&canonical, TimeZone::UTC).unwrap();
+    assert_eq!(read, both);
+
+    let down = settled([kw!(2), kw!(5)], [-3_000, -3_000]);
+    assert_eq!(down.delivered_up(), kwh!(0));
+    assert_eq!(down.delivered(), down.delivered_down());
+    assert!(
+        down.to_string()
+            .contains(": delivered -750 Wh, deficiency 750 Wh")
+    );
 }

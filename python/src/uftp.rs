@@ -45,6 +45,27 @@ where
     .map_err(|reason| refuse("uftp", format!("{what}: {reason}")))
 }
 
+fn twice(what: &str, name: Option<&str>) -> PyErr {
+    let name = name.map_or_else(|| "without a reference".into(), crate::grid::shown);
+    refuse("uftp", format!("two {what} {name}"))
+}
+
+/// The one of `items` named `name`, `None` if there is none. Two are refused: reading either
+/// would hide the other.
+fn only<'a, T>(
+    items: &'a [T],
+    what: &str,
+    name: Option<&str>,
+    named: impl Fn(&T) -> Option<&str>,
+) -> PyResult<Option<&'a T>> {
+    let mut found = items.iter().filter(|i| named(i) == name);
+    let first = found.next();
+    if found.next().is_some() {
+        return Err(twice(what, name));
+    }
+    Ok(first)
+}
+
 fn sign(name: &str) -> PyResult<FlexSign> {
     match name {
         "magnitude" => Ok(FlexSign::Magnitude),
@@ -141,25 +162,24 @@ fn offer(
     option: &str,
 ) -> PyResult<(Grid, Vec<Option<Deviation>>)> {
     let o: wire::FlexOffer = self::message(py, message, "FlexOffer")?;
-    let chosen = o
-        .options
-        .iter()
-        .find(|x| x.option_reference == option)
-        .ok_or_else(|| {
-            let known: Vec<&str> = o
-                .options
-                .iter()
-                .map(|x| x.option_reference.as_str())
-                .collect();
-            refuse(
-                "uftp",
-                format!(
-                    "FlexOffer has no option {}; it has {}",
-                    crate::grid::shown(option),
-                    plain(&known.join(", "))
-                ),
-            )
-        })?;
+    let chosen = only(&o.options, "options", Some(option), |x| {
+        Some(x.option_reference.as_str())
+    })?
+    .ok_or_else(|| {
+        let known: Vec<&str> = o
+            .options
+            .iter()
+            .map(|x| x.option_reference.as_str())
+            .collect();
+        refuse(
+            "uftp",
+            format!(
+                "FlexOffer has no option {}; it has {}",
+                crate::grid::shown(option),
+                plain(&known.join(", "))
+            ),
+        )
+    })?;
     let profile = fu::profile(&o.header, &chosen.isps).or_refuse()?;
     let values = profile.values().iter().map(|d| d.map(Deviation)).collect();
     Ok((Grid(profile.grid().clone()), values))
@@ -182,7 +202,7 @@ fn ordered(
 /// Checks every FlexOrderSettlement item of a FlexSettlement on its own: DeliveredFlexPower and
 /// PowerDeficiency against what the settlement rule gives from the item's BaselinePower,
 /// OrderedFlexPower and ActualPower. The discrepancies by OrderReference; an empty list where
-/// an item is right.
+/// an item is right. Two items with one OrderReference are refused.
 #[pyfunction]
 #[pyo3(name = "uftp_check", signature = (message, *, sign))]
 fn check<'py>(
@@ -194,9 +214,13 @@ fn check<'py>(
     let sign = self::sign(sign)?;
     let out = PyDict::new(py);
     for item in &s.order_settlements {
+        let order = item.order_reference.as_deref();
+        if out.contains(order)? {
+            return Err(twice("items for order", order));
+        }
         let found = fu::check(item, sign).or_refuse()?;
         out.set_item(
-            item.order_reference.as_deref(),
+            order,
             found.into_iter().map(Discrepancy).collect::<Vec<_>>(),
         )?;
     }
@@ -215,19 +239,18 @@ fn compare(
     sign: &str,
 ) -> PyResult<Vec<Discrepancy>> {
     let s: wire::FlexSettlement = self::message(py, message, "FlexSettlement")?;
-    let item = s
-        .order_settlements
-        .iter()
-        .find(|i| i.order_reference.as_deref() == Some(order))
-        .ok_or_else(|| {
-            refuse(
-                "uftp",
-                format!(
-                    "FlexSettlement has no item for order {}",
-                    crate::grid::shown(order)
-                ),
-            )
-        })?;
+    let item = only(&s.order_settlements, "items for order", Some(order), |i| {
+        i.order_reference.as_deref()
+    })?
+    .ok_or_else(|| {
+        refuse(
+            "uftp",
+            format!(
+                "FlexSettlement has no item for order {}",
+                crate::grid::shown(order)
+            ),
+        )
+    })?;
     let found = fu::compare(item, &ours.0, self::sign(sign)?).or_refuse()?;
     Ok(found.into_iter().map(Discrepancy).collect())
 }

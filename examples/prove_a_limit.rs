@@ -3,7 +3,10 @@
 //! it drew. VDE FNN asks an operator to keep both for two years (recommendation on BK6-22-300,
 //! Tenorziffer 2b, § 2.2). Run with `cargo run --features cls --example prove_a_limit`.
 
-use flexibility::cls::{self, wire::engine::Evidence};
+use flexibility::cls::{
+    self,
+    wire::engine::{Evidence, Stamp},
+};
 use flexibility::jiff::civil::{date, time};
 use flexibility::jiff::tz::TimeZone;
 use flexibility::{Grid, IspDuration, Series, kw};
@@ -12,18 +15,29 @@ use flexibility::{Grid, IspDuration, Series, kw};
 /// refused by the heat pump. 17:35: loosened to 6 kW. 18:00: released.
 const EVIDENCE: &str = r#"[
   {"path": "controlBox", "route": "site-7/heat-pump", "sequence": 1, "requestId": "b1-cap",
-   "receivedAt": 1796141100, "dispatchedAt": 1796141101, "completedAt": 1796141102, "errorNumber": 0,
+   "received": {"at": 1796141100, "run": 1, "tick": 300},
+   "dispatched": {"at": 1796141101, "run": 1, "tick": 301}, "completed": {"at": 1796141102, "run": 1, "tick": 302}, "errorNumber": 0,
    "limits": {"consumption": {"value": 4200, "active": true, "duration": 7200}}},
   {"path": "controlBox", "route": "site-7/heat-pump", "sequence": 2, "requestId": "3f-refused",
-   "receivedAt": 1796142000, "dispatchedAt": 1796142000, "completedAt": 1796142001, "errorNumber": 3,
+   "received": {"at": 1796142000, "run": 1, "tick": 1200},
+   "dispatched": {"at": 1796142000, "run": 1, "tick": 1200}, "completed": {"at": 1796142001, "run": 1, "tick": 1201}, "errorNumber": 3,
    "limits": {"consumption": {"value": 3000, "active": true}}},
   {"path": "controlBox", "route": "site-7/heat-pump", "sequence": 3, "requestId": "c9-looser",
-   "receivedAt": 1796142900, "dispatchedAt": 1796142900, "completedAt": 1796142902, "errorNumber": 0,
+   "received": {"at": 1796142900, "run": 1, "tick": 2100},
+   "dispatched": {"at": 1796142900, "run": 1, "tick": 2100}, "completed": {"at": 1796142902, "run": 1, "tick": 2102}, "errorNumber": 0,
    "limits": {"consumption": {"value": 6000, "active": true}}},
   {"path": "controlBox", "route": "site-7/heat-pump", "sequence": 4, "requestId": "7a-release",
-   "receivedAt": 1796144400, "dispatchedAt": 1796144400, "completedAt": 1796144401, "errorNumber": 0,
+   "received": {"at": 1796144400, "run": 1, "tick": 3600},
+   "dispatched": {"at": 1796144400, "run": 1, "tick": 3600}, "completed": {"at": 1796144401, "run": 1, "tick": 3601}, "errorNumber": 0,
    "limits": {"consumption": {"value": 0, "active": false}}}
 ]"#;
+
+/// `LocalDevice::stamp` at the export, 22:00: it shows that the clock was not corrected in between.
+const EXPORTED: Stamp = Stamp {
+    at: 1_796_158_800,
+    run: 1,
+    tick: 18_000,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let berlin = TimeZone::get("Europe/Berlin")?;
@@ -31,7 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let evening = day.window(time(17, 0, 0, 0), time(18, 15, 0, 0))?;
 
     let records: Vec<Evidence> = serde_json::from_str(EVIDENCE)?;
-    let caps = cls::in_force(&records, evening.until(), "dso.example")?;
+    let caps = cls::in_force(&records, EXPORTED, evening.until(), "dso.example")?;
     assert_eq!(caps.len(), 2);
 
     // The heat pump's power per minute: 9 kW, 4.1 kW once capped, 5.8 kW once loosened, 9 kW again

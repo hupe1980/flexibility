@@ -255,6 +255,33 @@ fn methods_refuse_instead_of_inventing() {
 }
 
 #[test]
+fn an_adjusted_xofy_rounds_as_its_card_says() {
+    // The mean of 1 W and 2 W is 2 W; times 3/2 it is 3 W. Rounding only at the end would give
+    // 2.25 W, so 2 W.
+    let history = [(29, w!(1)), (30, w!(2))].map(|(d, p)| flat(date(2026, 11, d), p));
+    let mut watts = vec![w!(2); 96];
+    watts[67] = w!(3);
+    let b = baseline::xofy(
+        &day(),
+        evening(),
+        &history,
+        Some(&Series::new(day(), watts).unwrap()),
+        XofY {
+            x: 2,
+            y: 2,
+            adjustment: Adjustment::Ratio {
+                window: 1,
+                gap: 0,
+                cap_percent: 100,
+            },
+        },
+    )
+    .unwrap();
+    assert_eq!(b.series().values(), [w!(3); 8]);
+    assert!(MethodId::XofY1.card().rounding.contains("twice"));
+}
+
+#[test]
 fn every_card_is_complete_and_ids_round_trip() {
     for card in baseline::cards() {
         assert!(!card.summary.is_empty() && !card.formula.is_empty() && !card.fits.is_empty());

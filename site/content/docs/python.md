@@ -4,6 +4,7 @@ description = "pip install flexibility: exact limits, baselines and settlements 
 weight = 15
 
 [extra]
+seo_title = "Demand response baselines and settlement in Python"
 group = "Start"
 +++
 
@@ -148,8 +149,20 @@ assert not report.fits
 assert str(report.level[0].level) == "28 kWh"
 ```
 
-`pool.aggregate` sums devices into one envelope and says whether it is exact;
-`pool.check_split` checks a split of a pool plan before you offer it.
+`pool.aggregate` sums devices into one envelope and says whether it is exact.
+`pool.find_split` returns one plan per device if they can follow a pool plan together, else the
+`Obstacle` that rules it out; `pool.check_split` checks a split of your own.
+
+```python
+from flexibility import pool
+
+two_cars = [car, car]
+flat = fx.Schedule(fx.PowerSeries.filled(night, "9 kW"), dso)
+assert len(pool.find_split(flat, two_cars)) == 2
+flat = fx.Schedule(fx.PowerSeries.filled(night, "8 kW"), dso)
+why = pool.find_split(flat, two_cars)
+assert str(why) == "ISPs 1–28: the plan takes 56 kWh, the devices at least 60 kWh"
+```
 
 ## Baselines
 
@@ -193,8 +206,8 @@ assert all(checks.values())
 ```
 
 The text is read exactly as received: bytes that are not UTF-8, a byte-order mark, added
-whitespace outside strings or inconsistent arithmetic are refused with `kind == "receipt"` and the `path` of the first
-field that breaks the rule. `diff` names the first ISP and field two settlements disagree on.
+whitespace outside strings or inconsistent arithmetic are refused with `kind == "receipt"` and the
+`path` of the first field that breaks the rule. `diff` names the first ISP and field two settlements disagree on.
 
 Without a local baseline or an expected digest, those entries are `None`.
 The actual and ordered checks rebuild the series from the receipt rows.

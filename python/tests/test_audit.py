@@ -9,7 +9,8 @@ from typing import Any
 
 import pytest
 
-from flexibility import Digest, Settlement
+import flexibility as fx
+from flexibility import Digest, Settlement, baseline
 from flexibility._case import MAX_BYTES, calculate, decode
 from flexibility.cli import _read, main
 
@@ -107,3 +108,22 @@ def test_receipt_limits_and_redaction(tmp_path: Path, capsys: pytest.CaptureFixt
     private.write_bytes(bytes(MAX_BYTES + 1))
     assert main(["inspect", str(private)]) == 2
     assert main(["inspect", receipt("fold")]) == 0
+
+
+def test_a_two_way_order_shows_both_directions(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    grid = fx.Grid("2026-12-01T00:00:00Z", 2, isp_minutes=15, zone="UTC")
+    plan = fx.Schedule(
+        fx.PowerSeries.filled(grid, "5 kW"), fx.Provenance("agr.example", "plan", grid.start)
+    )
+    settled = fx.settle(
+        baseline.dprognosis(plan, grid.span),
+        fx.PowerSeries(grid, ["2 kW", "8 kW"]),
+        fx.DeviationSeries(grid, ["-3 kW", "3 kW"]),
+        measured_at=fx.MeasurementPoint.CONNECTION_POINT,
+    )
+    path = tmp_path / "two-way.json"
+    path.write_text(settled.canonical())
+    assert main(["inspect", str(path)]) == 0
+    assert "Delivered 2700000 Ws and -2700000 Ws" in capsys.readouterr().out

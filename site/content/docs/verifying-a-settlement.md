@@ -4,6 +4,7 @@ description = "Check another party's flexibility settlement: recompute its sha25
 weight = 70
 
 [extra]
+seo_title = "Verify a flexibility settlement by SHA-256 digest"
 group = "Baselines and settlement"
 +++
 

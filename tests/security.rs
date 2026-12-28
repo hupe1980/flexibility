@@ -931,7 +931,7 @@ mod relative_shapes {
     }
 }
 
-/// relative-shapes/SR-006: uftp 0.4, optional; CI tests every feature on the MSRV.
+/// relative-shapes/SR-006: uftp 0.5, optional; CI tests every feature on the MSRV.
 #[test]
 fn sr_005_006_uftp_is_pinned_and_tested_on_the_msrv() {
     let manifest = include_str!("../Cargo.toml");
@@ -940,7 +940,7 @@ fn sr_005_006_uftp_is_pinned_and_tested_on_the_msrv() {
         .find(|l| l.starts_with("uftp = {"))
         .unwrap();
     assert!(
-        line.contains("version = \"0.4\"") && line.contains("optional = true"),
+        line.contains("version = \"0.5\"") && line.contains("optional = true"),
         "{line}"
     );
     let ci = include_str!("../.github/workflows/ci.yml");
@@ -1651,7 +1651,7 @@ mod s2_conversion {
         assert!(s2::power_envelope(&open, Id::new_const("pe"), L1).is_err());
     }
 
-    /// convert-s2/SR-004 and ems-device-path/SR-004: s2-kit 0.8, optional, without default features.
+    /// convert-s2/SR-004 and ems-device-path/SR-004: s2-kit 0.9, optional, without default features.
     #[test]
     fn sr_010_004_s2_kit_is_pinned_and_light() {
         let manifest = include_str!("../Cargo.toml");
@@ -1660,7 +1660,7 @@ mod s2_conversion {
             .find(|l| l.starts_with("s2-kit = {"))
             .unwrap();
         assert!(
-            line.contains("version = \"0.8\"")
+            line.contains("version = \"0.9\"")
                 && line.contains("default-features = false")
                 && line.contains("optional = true"),
             "{line}"
@@ -1981,28 +1981,17 @@ mod stack_digest {
 mod csip_conversion {
     use super::*;
     use flexibility::csip::{self, wire};
-    use wire::csip_aus::{ActivePower, Mode, SiteMode};
-    use wire::schedule::{Event, Offset, Window as Interval};
-
-    const NMI: &str = "NMI-1";
+    use wire::csip_aus::{ActivePower, Mode};
+    use wire::schedule::{Event, Offset, Overlap, Window as Interval};
 
     fn noon() -> i64 {
         at(12, 0).as_second()
     }
 
-    fn event(
-        id: u128,
-        mode: Mode,
-        kw: i16,
-        primacy: u8,
-        created: i64,
-    ) -> Event<SiteMode<'static>, ActivePower> {
+    fn event(id: u128, mode: Mode, kw: i16, primacy: u8, created: i64) -> Event<Mode, ActivePower> {
         Event {
             id,
-            mode: SiteMode {
-                connection_point: NMI,
-                mode,
-            },
+            mode,
             value: ActivePower {
                 value: kw,
                 multiplier: 3,
@@ -2011,7 +2000,7 @@ mod csip_conversion {
             created,
             received: created,
             window: Interval::new(noon(), 3_600, Offset::default(), Offset::default()).unwrap(),
-            termination: None,
+            terminated: None,
         }
     }
 
@@ -2027,7 +2016,7 @@ mod csip_conversion {
                 event(1, Mode::Import, 7, 1, noon() - 60),
                 event(2, Mode::Export, 3, 1, noon() - 60),
             ],
-            NMI,
+            Overlap::Resume,
             &[],
             &grid(),
             &dso(),
@@ -2037,7 +2026,7 @@ mod csip_conversion {
         assert_eq!(e.bounds(1).unwrap().min(), Some(w(-3_000)));
     }
 
-    /// convert-csip/SR-002: the control in force is CSIP's (primacy, then newest), not the tightest.
+    /// convert-csip/SR-002: the control in force is CSIP's (primacy, newest, mRID), not the tightest.
     #[test]
     fn sr_013_002_supersession_is_the_protocols() {
         let e = csip::envelope(
@@ -2045,24 +2034,25 @@ mod csip_conversion {
                 event(1, Mode::Export, 1, 1, noon() - 120),
                 event(2, Mode::Export, 4, 1, noon() - 60),
             ],
-            NMI,
+            Overlap::Resume,
             &[],
             &grid(),
             &dso(),
         )
         .unwrap();
         assert_eq!(e.bounds(1).unwrap().min(), Some(w(-4_000)));
-        let tie = csip::envelope(
+        // One mRID for two controls has no order; equal ranks do (the greater mRID).
+        let twice = csip::envelope(
             &[
                 event(1, Mode::Export, 1, 1, noon() - 60),
-                event(2, Mode::Export, 4, 1, noon() - 60),
+                event(1, Mode::Export, 4, 1, noon() - 60),
             ],
-            NMI,
+            Overlap::Resume,
             &[],
             &grid(),
             &dso(),
         );
-        assert!(tie.is_err());
+        assert!(twice.is_err());
     }
 
     /// convert-csip/SR-003: a control changing inside an ISP constrains the whole ISP.
@@ -2078,7 +2068,7 @@ mod csip_conversion {
                 multiplier: 3,
             },
         )];
-        let e = csip::envelope(&[late], NMI, &defaults, &grid(), &dso()).unwrap();
+        let e = csip::envelope(&[late], Overlap::Resume, &defaults, &grid(), &dso()).unwrap();
         assert_eq!(e.bounds(1).unwrap().max(), Some(w(1_000)));
         assert_eq!(e.bounds(2).unwrap().max(), Some(w(9_000)));
     }
@@ -2091,7 +2081,7 @@ mod csip_conversion {
             value: 15,
             multiplier: -1,
         };
-        assert!(csip::envelope(&[frac], NMI, &[], &grid(), &dso()).is_err());
+        assert!(csip::envelope(&[frac], Overlap::Resume, &[], &grid(), &dso()).is_err());
         let many: Vec<_> = (0..=csip::MAX_CONTROLS)
             .map(|i| {
                 event(
@@ -2103,13 +2093,13 @@ mod csip_conversion {
                 )
             })
             .collect();
-        assert!(csip::envelope(&many, NMI, &[], &grid(), &dso()).is_err());
+        assert!(csip::envelope(&many, Overlap::Resume, &[], &grid(), &dso()).is_err());
         let line = include_str!("../Cargo.toml")
             .lines()
             .find(|l| l.starts_with("ieee2030-5 = {"))
             .unwrap();
         assert!(
-            line.contains("version = \"0.2\"") && line.contains("default-features = false"),
+            line.contains("version = \"0.3\"") && line.contains("default-features = false"),
             "{line}"
         );
     }
@@ -2363,7 +2353,7 @@ mod cls_conversion {
         );
     }
 
-    /// convert-cls/SR-004 and ems-device-path/SR-004: cls-eedi 0.5, optional, without default features.
+    /// convert-cls/SR-004 and ems-device-path/SR-004: cls-eedi 0.7, optional, without default features.
     #[test]
     fn sr_016_004_the_crate_is_pinned() {
         let line = include_str!("../Cargo.toml")
@@ -2371,7 +2361,7 @@ mod cls_conversion {
             .find(|l| l.starts_with("cls-eedi = {"))
             .unwrap();
         assert!(
-            line.contains("version = \"0.5\"")
+            line.contains("version = \"0.7\"")
                 && line.contains("default-features = false")
                 && line.contains("optional = true"),
             "{line}"
@@ -2659,7 +2649,7 @@ mod openadr_1_1 {
         ));
     }
 
-    /// openadr-1-1/SR-005: a 3.0 programme (`payloadDescriptors`) gives no unit: `openadr` 0.15
+    /// openadr-1-1/SR-005: a 3.0 programme (`payloadDescriptors`) gives no unit: `openadr`
     /// refuses it when read, naming the 1.1.0 keys, so no cap is read with a guessed unit.
     #[test]
     fn sr_020_005_no_unit_from_a_3_0_programme() {
@@ -2680,8 +2670,8 @@ mod openadr_1_1 {
         assert!(
             manifest
                 .lines()
-                .any(|l| l.starts_with(r#"openadr = { version = "0.15""#)),
-            "openadr is not on the 0.15 (OpenADR 3 1.1.0) line"
+                .any(|l| l.starts_with(r#"openadr = { version = "0.16""#)),
+            "openadr is not on the 0.16 (OpenADR 3 1.1.0) line"
         );
         let lock = include_str!("../Cargo.lock");
         assert_eq!(lock.matches("name = \"openadr\"").count(), 1);
@@ -2990,17 +2980,17 @@ mod bronze_bar {
         }
     }
 
-    /// bronze-bar/SR-004 and prove-a-limit/SR-005: the stack crates on their current lines, each
+    /// bronze-bar/SR-004, prove-a-limit/SR-005 and audit-and-harden/SR-007: the stack crates on their current lines, each
     /// optional without default features, one copy each in the lockfile.
     #[test]
     fn sr_029_004_stack_crates_on_current_lines() {
         let manifest = include_str!("../Cargo.toml");
         let lock = include_str!("../Cargo.lock");
         for (name, line) in [
-            ("cls-eedi", "0.5"),
-            ("eebus", "0.19"),
+            ("cls-eedi", "0.7"),
+            ("eebus", "0.22"),
             ("metering", "0.40"),
-            ("iec60870", "0.6"),
+            ("iec60870", "0.7"),
         ] {
             let entry = format!(r#"{name} = {{ version = "{line}""#);
             assert!(
@@ -3063,19 +3053,33 @@ mod prove_a_limit {
     #[cfg(feature = "cls")]
     mod evidence {
         use super::*;
-        use flexibility::cls::{self, wire::engine::Evidence};
+        use flexibility::cls::{
+            self,
+            wire::engine::{Evidence, Stamp},
+        };
 
         const T0: i64 = 1_796_140_800;
 
         /// Received at second `s`, answered a second later.
         fn record(sequence: u64, s: i64, code: u64, limits: &str) -> Evidence {
-            let (received, completed) = (T0 + s, T0 + s + 1);
-            serde_json::from_str(&format!(
+            let mut record: Evidence = serde_json::from_str(&format!(
                 r#"{{"path": "controlBox", "route": "pump", "sequence": {sequence}, "requestId": "r{sequence}",
-                    "receivedAt": {received}, "dispatchedAt": {received},
-                    "completedAt": {completed}, "errorNumber": {code}, "limits": {limits}}}"#
+                    "received": {{"at": 0, "run": 1, "tick": 0}}, "errorNumber": {code}, "limits": {limits}}}"#
             ))
-            .unwrap()
+            .unwrap();
+            record.received = stamp(s);
+            record.dispatched = Some(stamp(s));
+            record.completed = Some(stamp(s + 1));
+            record
+        }
+
+        /// Second `s` on both clocks of a device that has run for a thousand seconds.
+        fn stamp(s: i64) -> Stamp {
+            Stamp {
+                at: T0 + s,
+                run: 1,
+                tick: u64::try_from(1_000 + s).unwrap(),
+            }
         }
 
         const CAP: &str = r#"{"consumption": {"value": 4200, "active": true, "duration": 7200}}"#;
@@ -3083,7 +3087,7 @@ mod prove_a_limit {
         const FEED_IN: &str = r#"{"production": {"value": 3000, "active": true}}"#;
 
         fn read(records: &[Evidence]) -> Result<Vec<Limit>, Error> {
-            cls::in_force(records, second(9_000), "dso.example")
+            cls::in_force(records, stamp(9_500), second(9_000), "dso.example")
         }
 
         fn second(s: i64) -> flexibility::jiff::Timestamp {
@@ -3134,13 +3138,13 @@ mod prove_a_limit {
             let refusal = record(2, 1_800, 3, LOOSER);
             assert_eq!(read(&[cap.clone(), refusal]).unwrap(), alone);
             let mut pending = record(2, 1_800, 0, LOOSER);
-            pending.completed_at = None;
-            assert_eq!(refused(&[cap.clone(), pending.clone()]), "completedAt");
+            pending.completed = None;
+            assert_eq!(refused(&[cap.clone(), pending.clone()]), "completed");
             pending.error_number = None;
             assert_eq!(refused(&[cap.clone(), pending.clone()]), "errorNumber");
             // Received only after the period read: it cannot matter.
-            pending.received_at = T0 + 9_000;
-            pending.dispatched_at = None;
+            pending.received = stamp(9_000);
+            pending.dispatched = None;
             assert_eq!(read(&[cap, pending]).unwrap(), alone);
         }
 
@@ -3155,23 +3159,68 @@ mod prove_a_limit {
             assert_eq!(refused(&[a.clone(), record(1, 0, 0, LOOSER)]), "sequence");
             // Answered before the control it replaced.
             let b = record(2, 9, 0, LOOSER);
-            assert_eq!(refused(&[record(1, 10, 0, CAP), b]), "completedAt");
+            let mut slow = a.clone();
+            slow.completed = Some(stamp(11));
+            assert_eq!(refused(&[slow, b.clone()]), "completed");
+            // Numbered against their time, by the steady clock or by the run.
+            assert_eq!(refused(&[record(1, 10, 0, CAP), b.clone()]), "received");
+            let mut restarted = a.clone();
+            for stamp in [&mut restarted.dispatched, &mut restarted.completed] {
+                stamp.as_mut().unwrap().run = 2;
+            }
+            assert_eq!(refused(&[restarted.clone(), b.clone()]), "exported");
+            restarted.received.run = 2;
+            assert_eq!(refused(&[restarted]), "exported");
+            // The wall clock was set back or forward, also past the end of the period.
+            for at in [T0 - 60, T0 + 60, T0 + 9_000, i64::MIN, i64::MAX] {
+                let mut stepped = b.clone();
+                stepped.received.at = at;
+                assert_eq!(refused(&[a.clone(), stepped]), "received");
+            }
             let mut other = record(2, 9, 0, LOOSER);
             other.route = "wallbox".into();
             assert_eq!(refused(&[a.clone(), other]), "route");
             let mut early = a.clone();
-            early.completed_at = Some(T0 - 1);
-            assert_eq!(refused(&[early]), "completedAt");
-            for dispatched in [T0 - 1, T0 + 2] {
+            early.dispatched = None;
+            early.completed = Some(stamp(-1));
+            assert_eq!(refused(&[early]), "completed");
+            for (dispatched, field) in [(-1, "dispatched"), (2, "completed")] {
                 let mut late = a.clone();
-                late.dispatched_at = Some(dispatched);
-                assert_eq!(refused(&[late]), "dispatchedAt");
+                late.dispatched = Some(stamp(dispatched));
+                assert_eq!(refused(&[late]), field);
             }
-            let mut far = a;
-            far.received_at = i64::MAX - 1;
-            far.dispatched_at = None;
-            far.completed_at = Some(i64::MAX);
-            assert_eq!(refused(&[far]), "receivedAt");
+            for exported in [
+                Stamp {
+                    tick: 0,
+                    ..stamp(9_500)
+                },
+                Stamp {
+                    run: 0,
+                    ..stamp(9_500)
+                },
+                Stamp {
+                    tick: u64::MAX,
+                    ..stamp(9_500)
+                },
+                Stamp {
+                    run: u64::MAX,
+                    tick: u64::MAX,
+                    at: i64::MAX,
+                },
+                stamp(8_999),
+            ] {
+                let read = cls::in_force([&a], exported, second(9_000), "dso.example");
+                assert!(
+                    matches!(
+                        read,
+                        Err(Error::Unrepresentable {
+                            field: "exported",
+                            ..
+                        })
+                    ),
+                    "{read:?}"
+                );
+            }
             for (limits, field) in [
                 (
                     r#"{"consumption": {"value": 0, "active": true}}"#,

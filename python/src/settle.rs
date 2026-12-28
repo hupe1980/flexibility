@@ -217,10 +217,22 @@ impl Settlement {
             .collect()
     }
 
-    /// The delivered flexibility, in the order's direction.
+    /// The delivered flexibility, in the orders' directions; orders in both cancel in it.
     #[getter]
     fn delivered(&self) -> Energy {
         Energy(self.0.delivered())
+    }
+
+    /// Energy delivered on orders for more consumption (or less feed-in); never negative.
+    #[getter]
+    fn delivered_up(&self) -> Energy {
+        Energy(self.0.delivered_up())
+    }
+
+    /// Energy delivered on orders for less consumption (or more feed-in); never positive.
+    #[getter]
+    fn delivered_down(&self) -> Energy {
+        Energy(self.0.delivered_down())
     }
 
     /// The ordered flexibility not delivered.

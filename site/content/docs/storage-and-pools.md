@@ -1,9 +1,10 @@
 +++
 title = "Storage and pools"
-description = "Energy envelopes for batteries, cars and heat buffers: level bounds at every ISP boundary, steady headroom, pools that say whether they are exact, split checks."
+description = "Energy envelopes for batteries, cars and heat buffers: level bounds at every ISP boundary, steady headroom, and whether a pool of devices can follow a plan."
 weight = 45
 
 [extra]
+seo_title = "Battery and EV pools: can they follow a plan?"
 group = "Shapes"
 +++
 
@@ -70,6 +71,36 @@ device draws −10 kW.
 battery given without them aggregates as `Exact`, and a split by power can still run it empty.
 Give a battery its state-of-charge window (`level_always`) and the aggregate is `Outer`.
 
+## Can the pool follow this plan?
+
+`pool::find_split(&pool_plan, &devices)` decides it, power and stored energy together: it returns
+one plan per device, in whole watts, or the reason no split exists. For the car and the 0–10 kW
+device above:
+
+```rust
+match pool::find_split(&pool_plan, &[&car, &heater])? {
+    Split::Found(plans) => offer(plans),
+    Split::Impossible(why) => println!("{why}"),
+}
+```
+
+```text
+ISP 1: the plan takes 0 Wh, the devices at least 2.5 kWh
+```
+
+| `Obstacle` | Says |
+|---|---|
+| `TooMuch { isps, planned, most }` | over these ISPs the plan takes more than the devices can, whatever they do in the others |
+| `TooLittle { isps, planned, least }` | over these ISPs it takes less than they must, or feeds in more than they can |
+| `Device { index, after }` | this device has no plan of its own: its bounds contradict each other |
+
+- The answer is exact for the envelopes given, with storage lossless. A property test compares it
+  with a search over every split of small pools.
+- The same inputs give the same split. It is [not the best one](@/docs/design.md#decide-never-optimise)
+  by any measure: to weigh price or wear, split the plan yourself and check it with `check_split`.
+- A device open on one side may be given any power there. Give each its real range.
+- 200 batteries over a day of quarter hours take milliseconds in a release build.
+
 ## How far can each device move?
 
 `device.steady_headroom(&plan, window)` is the lowest and highest constant deviation that keeps
@@ -95,7 +126,7 @@ on random batteries; `check_split` confirms each split.
 
 ## Does this split work?
 
-Checking a split is this crate's job ([finding one is not](@/docs/design.md#check-never-solve)):
+`pool::check_split` verifies a split from anywhere, such as your optimiser:
 
 ```rust
 let split = pool::check_split(&pool_plan, &[(&anna, &plan_a), (&ben, &plan_b)])?;

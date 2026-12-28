@@ -85,6 +85,8 @@ def _audit(args: argparse.Namespace, report: dict[str, Any]) -> tuple[str, str]:
         checks=checks,
         digest=str(digest),
         delivered_ws=received.delivered.watt_seconds,
+        delivered_up_ws=received.delivered_up.watt_seconds,
+        delivered_down_ws=received.delivered_down.watt_seconds,
         deficiency_ws=received.deficiency.watt_seconds,
     )
     if missing:
@@ -163,8 +165,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"ISP {d['isp']}  {d['start']} to {d['end']}")
                 print(f"Ours {d['ours_w']} W   Theirs {d['theirs_w']} W")
         if status == "consistent":
+            up, down = report["delivered_up_ws"], report["delivered_down_ws"]
+            delivered = f"{up} Ws and {down} Ws" if up and down else f"{up + down} Ws"
             print(
-                f"{report['method']}  Delivered {report['delivered_ws']} Ws  "
+                f"{report['method']}  Delivered {delivered}  "
                 f"Deficiency {report['deficiency_ws']} Ws",
                 file=stream,
             )

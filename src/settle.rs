@@ -179,6 +179,8 @@ pub struct Settlement {
     inputs: Vec<(&'static str, Digest)>,
     lines: Vec<Line>,
     delivered: Energy,
+    delivered_up: Energy,
+    delivered_down: Energy,
     deficiency: Energy,
     grid: Grid,
     canonical_grid: Value,
@@ -302,12 +304,13 @@ fn build(
 ) -> Result<Settlement, Error> {
     let seconds = i128::from(grid.isp().minutes()) * 60;
     let mut lines = Vec::with_capacity(grid.count() as usize);
-    let (mut delivered_ws, mut deficiency_ws) = (0i128, 0i128);
+    let (mut up_ws, mut down_ws, mut deficiency_ws) = (0i128, 0i128, 0i128);
     for (isp, (b, a, o)) in grid.numbers().zip(rows) {
         let deviation = a.deviation_from(b)?;
         let (delivered, deficiency) =
             settle_isp(i128::from(deviation.watts()), i128::from(o.watts()));
-        delivered_ws += delivered * seconds;
+        up_ws += delivered.max(0) * seconds;
+        down_ws += delivered.min(0) * seconds;
         deficiency_ws += deficiency * seconds;
         lines.push(Line {
             isp: grid.label_total(isp),
@@ -325,7 +328,9 @@ fn build(
         baseline,
         inputs,
         lines,
-        delivered: Energy::from_sum(delivered_ws)?,
+        delivered: Energy::from_sum(up_ws + down_ws)?,
+        delivered_up: Energy::from_sum(up_ws)?,
+        delivered_down: Energy::from_sum(down_ws)?,
         deficiency: Energy::from_sum(deficiency_ws)?,
         grid: grid.clone(),
         canonical_grid: canon::grid(grid),
@@ -581,10 +586,24 @@ impl Settlement {
         &self.lines
     }
 
-    /// Total delivered energy, signed in the orders' directions.
+    /// Total delivered energy, signed in the orders' directions: the sum of
+    /// [`delivered_up`](Settlement::delivered_up) and
+    /// [`delivered_down`](Settlement::delivered_down). Orders in both directions cancel in it.
     #[must_use]
     pub fn delivered(&self) -> Energy {
         self.delivered
+    }
+
+    /// Energy delivered on orders for more consumption (or less feed-in); never negative.
+    #[must_use]
+    pub fn delivered_up(&self) -> Energy {
+        self.delivered_up
+    }
+
+    /// Energy delivered on orders for less consumption (or more feed-in); never positive.
+    #[must_use]
+    pub fn delivered_down(&self) -> Energy {
+        self.delivered_down
     }
 
     /// Total energy ordered but not delivered.
@@ -745,16 +764,21 @@ impl Settlement {
 }
 
 impl fmt::Display for Settlement {
-    /// One line per ISP, then the totals and the digest.
+    /// One line per ISP, then the totals and the digest. Delivery in both directions is shown
+    /// as both: `delivered 750 Wh and -750 Wh`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for line in &self.lines {
             writeln!(f, "{line}")?;
         }
+        write!(f, "{}: delivered ", self.method)?;
+        if self.delivered_up > Energy::ZERO && self.delivered_down < Energy::ZERO {
+            write!(f, "{} and {}", self.delivered_up, self.delivered_down)?;
+        } else {
+            write!(f, "{}", self.delivered)?;
+        }
         write!(
             f,
-            "{}: delivered {}, deficiency {}, digest {}",
-            self.method,
-            self.delivered,
+            ", deficiency {}, digest {}",
             self.deficiency,
             self.digest()
         )

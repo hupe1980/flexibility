@@ -264,25 +264,27 @@ pub fn profile(
 /// # Errors
 /// As [`profile`]; [`Error::Inexact`] for a fractional watt under [`Rounding::Exact`].
 pub fn ordered(order: &wire::FlexOrder, rounding: Rounding) -> Result<Series<Deviation>, Error> {
-    let factor = order.activation_factor.value();
-    let scale = factor.scale();
-    let hundredths = match scale {
-        0..=2 => factor.mantissa() * 10_i128.pow(2 - scale),
-        _ => {
-            return Err(Error::Unrepresentable {
-                protocol: PROTOCOL,
-                field: "ActivationFactor",
-                value: factor.to_string(),
-                reason: "has more than two decimals",
-            });
-        }
-    };
+    let hundredths = activation_hundredths(order)?;
     profile(&order.header, &order.isps)?.try_map(|d| {
         let d = d.unwrap_or(Deviation::from_watts(0));
         let w = div_round(i128::from(d.watts()) * hundredths, 100, rounding)?;
         // |factor| ≤ 1, so the product fits where the power did.
         Ok(Deviation::from_watts(i64::try_from(w).unwrap_or(d.watts())))
     })
+}
+
+/// The order's ActivationFactor in hundredths.
+fn activation_hundredths(order: &wire::FlexOrder) -> Result<i128, Error> {
+    let factor = order.activation_factor.value();
+    match factor.scale() {
+        scale @ 0..=2 => Ok(factor.mantissa() * 10_i128.pow(2 - scale)),
+        _ => Err(Error::Unrepresentable {
+            protocol: PROTOCOL,
+            field: "ActivationFactor",
+            value: factor.to_string(),
+            reason: "has more than two decimals",
+        }),
+    }
 }
 
 /// The settlement's lines as UFTP ISP elements, one per ISP, numbered per day.
@@ -329,14 +331,20 @@ fn mismatch(field: &'static str, ours: impl fmt::Display, theirs: impl fmt::Disp
 
 /// The FlexOrderSettlement item for `order`, from our settlement of it: the order's references
 /// and its price × ActivationFactor ([`wire::FlexOrder::settlement`], spec note SS-26) and one
-/// ISP element per settled ISP the order covers. `BaselineReference` names our method when the order names none and no D-Prognosis.
+/// ISP element per ISP of the order. `BaselineReference` names our method when the order names
+/// none and no D-Prognosis.
+///
+/// The settlement must be of this order alone: every ISP the order names, with the power it
+/// orders there ([`ordered`], under any rounding), and 0 W ordered in any other ISP, which the
+/// item leaves out.
 /// UFTP has no field for the [measurement point](crate::MeasurementPoint); it stays in our
 /// receipt ([`Settlement::canonical`]).
 ///
 /// # Errors
 /// [`Error::Mismatch`] if the settlement is on another day, zone or ISP length, is not numbered
 /// as the order's day, or the order names another baseline method (in `BaselineReference`, or a
-/// D-Prognosis for a method other than `dprognosis@1`).
+/// D-Prognosis for a method other than `dprognosis@1`); if it lacks an ISP of the order, or its
+/// ordered power is not the order's.
 pub fn settlement(
     order: &wire::FlexOrder,
     ours: &Settlement,
@@ -370,16 +378,31 @@ pub fn settlement(
         (None, Some(id)) => return Err(mismatch("D-PrognosisMessageID", method, id)),
         (None, None) => Some(baseline_reference(method)),
     };
-    let covered = |isp: u32| {
-        order
-            .isps
-            .iter()
-            .any(|i| i.span.start() <= isp && isp <= i.span.end())
-    };
-    let elements = isps(ours, sign)?
-        .into_iter()
-        .filter(|e| covered(e.span.start()))
-        .collect();
+    let hundredths = activation_hundredths(order)?;
+    let ordered = profile(header, &order.isps)?;
+    if let Some((isp, _)) = ordered
+        .iter()
+        .find(|(isp, d)| d.is_some() && !on.numbers().contains(isp))
+    {
+        return Err(mismatch("ISP", on, format!("ISP {isp} ordered")));
+    }
+    let mut elements = isps(ours, sign)?;
+    for e in &elements {
+        let isp = e.span.start();
+        let power = ordered.get(isp).copied().flatten();
+        // In hundredths of a watt, so any rounding of the order's power passes.
+        let theirs = power.map_or(0, |d| i128::from(d.watts()) * hundredths);
+        if (i128::from(e.ordered_flex_power) * 100 - theirs).abs() >= 100 {
+            return Err(mismatch(
+                "OrderedFlexPower",
+                format!("{} W in ISP {isp}", e.ordered_flex_power),
+                power.map_or("no order".to_owned(), |d| {
+                    format!("{} W × {}", d.watts(), order.activation_factor.value())
+                }),
+            ));
+        }
+    }
+    elements.retain(|e| ordered.get(e.span.start()).copied().flatten().is_some());
     let mut item = order.settlement(elements);
     if reference.is_some() {
         item.baseline_reference = reference;

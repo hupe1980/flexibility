@@ -7,6 +7,7 @@ import sys
 import textwrap
 import time
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 
 import pytest
 
@@ -131,3 +132,11 @@ def test_imports_without_frame_libraries() -> None:
         """
     )
     subprocess.run([sys.executable, "-c", script], check=True)
+
+
+def test_a_decimal_with_a_huge_exponent_is_refused_unwritten() -> None:
+    for text in ("1e999999999", "1e-999999999", "0e999999999"):
+        with pytest.raises(fx.Error, match="exponent") as refused:
+            fx.kw(Decimal(text))
+        assert refused.value.kind == "overflow"
+    assert fx.kw(Decimal("4.2e3")) == fx.kw(4200)

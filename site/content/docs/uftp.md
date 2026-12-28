@@ -4,6 +4,7 @@ description = "UFTP 3.1 (Shapeshifter) in Rust and Python: FlexRequests as devia
 weight = 90
 
 [extra]
+seo_title = "UFTP 3.1 (Shapeshifter) orders and settlement"
 group = "Protocols"
 +++
 
@@ -16,7 +17,7 @@ The `uftp` feature maps all four to this crate's shapes using the
 [`uftp`](https://hupe1980.github.io/uftp/) crate, re-exported as `flexibility::uftp::wire`.
 
 ```toml
-flexibility = { version = "0.11", features = ["uftp"] }
+flexibility = { version = "0.12", features = ["uftp"] }
 ```
 
 The default build does not depend on `uftp`; the [protocols overview](@/docs/protocols.md) has
@@ -82,9 +83,10 @@ let item = uftp::settlement(&order, &ours, FlexSign::AsOrdered)?;
 
 The item copies the order's references, and its price × ActivationFactor (the activation factor
 is applied once, at settlement, as the `uftp` crate reads the specification). It has one ISP
-element per settled ISP the order covers. It is refused, with `Error::Mismatch`, if the
-settlement is on another day, zone or ISP length, or if the order names another baseline
-method: in `BaselineReference` (read with `uftp::method_of` as a plain method id such as
+element per ISP of the order. It is refused, with `Error::Mismatch`, if the settlement lacks one of
+them, orders another power there (any rounding of power × ActivationFactor passes) or power in an
+ISP the order does not name, is on another day, zone or ISP length, or if the order names another
+baseline method: in `BaselineReference` (read with `uftp::method_of` as a plain method id such as
 `xofy@1`; UFTP defines no syntax for parameters) or by naming a D-Prognosis (the aggregator's
 forecast, used as `dprognosis@1`) for another method. When the order names neither, the item's
 `BaselineReference` is the method id.

@@ -4,6 +4,7 @@ description = "Audit a flexibility settlement receipt offline: inspect the arith
 weight = 71
 
 [extra]
+seo_title = "Audit a flexibility settlement receipt offline"
 group = "Baselines and settlement"
 +++
 

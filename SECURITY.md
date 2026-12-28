@@ -40,7 +40,8 @@ baseline method and parameters. A matching digest proves the bytes, not who sent
 - **Readers are fuzzed.** Receipts and OpenADR, S2, UFTP and CLS.EEDI messages, on every push:
   what is read must be what was sent.
 - **Evidence is not guessed.** Delivery records with a missing number, an unknown outcome, contradictory
-  times or two devices are refused; an interval a limit covers only in part is never judged.
+  times, a corrected clock or two devices are refused; an interval a limit covers only in part is
+  never judged.
 - **Pinned dependencies.** Protocol crates are optional, without default features, one copy
   each; `cargo deny` gates advisories, licences and sources in CI. Each GitHub release carries a
   CycloneDX bill of materials with the published archive's SHA-512.
